@@ -5,7 +5,6 @@ import com.kelin.app.core.session.SessionSnapshotReader
 import com.kelin.app.data.ask.AskService
 import com.kelin.app.domain.model.AskHistoryFilter
 import com.kelin.app.domain.model.AskQuestionSummary
-import com.kelin.app.domain.model.CraftRequestException
 import com.kelin.app.domain.rules.V3SpiritGateCopy
 import com.kelin.app.domain.rules.V3SpiritGateRules
 
@@ -48,8 +47,8 @@ class AskHistoryModel(
         try {
             recent = requireService().recentQuestions().take(RECENT_LIMIT)
             loadError = null
-        } catch (error: CraftRequestException) {
-            loadError = error.error
+        } catch (error: Exception) {
+            loadError = error.toAskAppErrorOrRethrow()
             recent = emptyList()
         }
     }
@@ -85,8 +84,9 @@ class AskHistoryModel(
             nextCursor = page.nextCursor
             hasMore = page.hasMore && !page.nextCursor.isNullOrEmpty()
             loadError = null
-        } catch (error: CraftRequestException) {
-            if (error.error is AppError.InvalidCursor) {
+        } catch (error: Exception) {
+            val appError = error.toAskAppErrorOrRethrow()
+            if (appError is AppError.InvalidCursor) {
                 nextCursor = null
                 hasMore = false
                 if (!didRetryInvalidCursor) {
@@ -96,7 +96,7 @@ class AskHistoryModel(
                     loadError = AppError.InvalidCursor
                 }
             } else {
-                loadError = error.error
+                loadError = appError
                 if (reset) items = emptyList()
             }
         }
