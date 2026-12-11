@@ -28,14 +28,15 @@ class AskQuestionDetailModel(
     var isOffline: Boolean = false,
     private val clientIds: V3ClientIdStore? = null,
     private val accountUserId: UUID? = null,
+    initialQuestion: AskQuestion? = null,
 ) {
-    var question: AskQuestion? = null
+    var question: AskQuestion? = initialQuestion
         private set
 
     var followError: AppError? = null
         private set
 
-    var followClosed: Boolean = false
+    var followClosed: Boolean = initialQuestion?.rated == true
         private set
 
     var statusMessage: String? = null
@@ -61,8 +62,9 @@ class AskQuestionDetailModel(
             question = requireService().fetchQuestion(questionId)
             followClosed = question?.rated == true
             statusMessage = null
-        } catch (error: CraftRequestException) {
-            followError = error.error
+            followError = null
+        } catch (error: Exception) {
+            followError = error.toAskAppErrorOrRethrow()
         }
     }
 
@@ -99,17 +101,18 @@ class AskQuestionDetailModel(
                 ids.forget(V3ClientIdStore.askTurn(questionId), account)
                 reload(text)
                 return
-            } catch (error: CraftRequestException) {
-                last = error.error
-                if (error.error is AppError.IdempotencyInProgress && attempt < ATTEMPTS) {
+            } catch (error: Exception) {
+                val appError = error.toAskAppErrorOrRethrow()
+                last = appError
+                if (appError is AppError.IdempotencyInProgress && attempt < ATTEMPTS) {
                     delay(IN_PROGRESS_DELAY_MS)
                     continue
                 }
                 removeOptimistic(text)
-                if (error.error is AppError.AskClosed) {
+                if (appError is AppError.AskClosed) {
                     followClosed = true
                 }
-                followError = error.error
+                followError = appError
                 return
             }
         }
@@ -120,7 +123,8 @@ class AskQuestionDetailModel(
     private suspend fun reload(sentText: String) {
         val refreshed = try {
             requireService().fetchQuestion(questionId)
-        } catch (error: CraftRequestException) {
+        } catch (error: Exception) {
+            error.toAskAppErrorOrRethrow()
             return
         }
         val serverHasSentText = refreshed.turns.any { it.role == AskTurnRole.USER && it.text == sentText }

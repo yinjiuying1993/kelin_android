@@ -4,7 +4,6 @@ import com.kelin.app.core.error.AppError
 import com.kelin.app.core.session.SessionSnapshotReader
 import com.kelin.app.data.ask.AskService
 import com.kelin.app.domain.model.AskPublicProfile
-import com.kelin.app.domain.model.CraftRequestException
 import com.kelin.app.domain.rules.AskPresentationRules
 import com.kelin.app.domain.rules.V3SpiritGateRules
 import java.util.UUID
@@ -50,9 +49,9 @@ class AskSpiritProfileModel(
             }
             profile = loaded
             loadError = null
-        } catch (error: CraftRequestException) {
+        } catch (error: Exception) {
             profile = null
-            loadError = error.error
+            loadError = error.toAskAppErrorOrRethrow()
         }
     }
 

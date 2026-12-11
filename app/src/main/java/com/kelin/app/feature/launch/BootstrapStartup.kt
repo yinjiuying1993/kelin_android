@@ -6,6 +6,8 @@ import com.kelin.app.core.session.BootstrapOpenResult
 import com.kelin.app.core.session.BootstrapSession
 import com.kelin.app.data.ask.AskService
 import com.kelin.app.data.ask.HttpAskService
+import com.kelin.app.data.v3.V3ClientIdStore
+import com.kelin.app.feature.ask.AskTabScope
 import com.kelin.app.data.chat.ChatHistoryCache
 import com.kelin.app.data.craft.CraftService
 import com.kelin.app.data.craft.HttpCraftService
@@ -46,6 +48,20 @@ internal class BootstrapStartup(private val session: BootstrapSession) {
     fun craft(owner: RoomNavigationOwner, client: KelinApiClient): CraftService = scoped(owner) { HttpCraftService(client, it) }
 
     fun ask(owner: RoomNavigationOwner, client: KelinApiClient): AskService = scoped(owner) { HttpAskService(client, it) }
+
+    fun askScope(
+        owner: RoomNavigationOwner,
+        client: KelinApiClient,
+        clientIds: V3ClientIdStore = V3ClientIdStore(),
+    ): AskTabScope {
+        val reader = session.scopedSnapshot(owner.accountId, owner.spiritId)
+        return AskTabScope(
+            session = reader,
+            service = HttpAskService(client) { reader.snapshot?.spirit != null },
+            clientIds = clientIds,
+            accountUserId = owner.accountId,
+        )
+    }
 
     private fun <T> scoped(owner: RoomNavigationOwner, make: (() -> Boolean) -> T): T {
         val reader = session.scopedSnapshot(owner.accountId, owner.spiritId)

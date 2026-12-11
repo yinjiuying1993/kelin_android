@@ -6,7 +6,6 @@ import com.kelin.app.data.ask.AskMapper
 import com.kelin.app.data.ask.AskService
 import com.kelin.app.data.v3.V3ClientIdStore
 import com.kelin.app.domain.model.AskQuestion
-import com.kelin.app.domain.model.CraftRequestException
 import com.kelin.app.domain.rules.AskRatingChoice
 import com.kelin.app.domain.rules.V3SpiritGateCopy
 import com.kelin.app.domain.rules.V3SpiritGateRules
@@ -63,8 +62,9 @@ class AskReviewModel(
                 lock(existing)
             }
             statusMessage = null
-        } catch (error: CraftRequestException) {
-            submitError = error.error
+            submitError = null
+        } catch (error: Exception) {
+            submitError = error.toAskAppErrorOrRethrow()
             question = null
         }
     }
@@ -94,13 +94,14 @@ class AskReviewModel(
                 ids.forget(V3ClientIdStore.askRating(questionId), account)
                 reload()
                 return true
-            } catch (error: CraftRequestException) {
-                last = error.error
-                if (error.error is AppError.IdempotencyInProgress && attempt < ATTEMPTS) {
+            } catch (error: Exception) {
+                val appError = error.toAskAppErrorOrRethrow()
+                last = appError
+                if (appError is AppError.IdempotencyInProgress && attempt < ATTEMPTS) {
                     delay(IN_PROGRESS_DELAY_MS)
                     continue
                 }
-                submitError = error.error
+                submitError = appError
                 return false
             }
         }
@@ -111,7 +112,8 @@ class AskReviewModel(
     private suspend fun reload() {
         val refreshed = try {
             requireService().fetchQuestion(questionId)
-        } catch (error: CraftRequestException) {
+        } catch (error: Exception) {
+            error.toAskAppErrorOrRethrow()
             return
         }
         question = refreshed
