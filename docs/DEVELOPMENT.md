@@ -38,8 +38,9 @@ $env:GRADLE_USER_HOME = "$env:USERPROFILE\.gradle"
 - [x] 列表游标、追问、评价、公开页使用问艺记录里的精灵 id
 - [x] 主源码不调用 `/api/v1/v3/*`。Release 配置不写联调 IP。预览只在 Debug
 - [ ] 联调清单人工验收（真机 + 本机 API，记录 `request_id`）
+- [x] A15-T02：传艺 Compose 宿主已接 `RoomTab.CRAFT`（需传入 `craftClient` / `CraftBundle`）。积分与兑付仍只读服务端
 
-当前包仍是占位页。`GET /ask/helped` 没有界面。第 9 步以当场响应为准，不在这里勾选。
+当前包启动页在样例环境下仍可能是占位；传艺 Tab 在接入 `craftClient` 后可用。`GET /ask/helped` 没有界面。第 9 步以当场响应为准，不在这里勾选。
 
 ## 验证记录
 

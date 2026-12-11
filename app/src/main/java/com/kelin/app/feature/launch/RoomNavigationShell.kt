@@ -29,6 +29,8 @@ import com.kelin.app.domain.model.RoomHostUiState
 import com.kelin.app.domain.rules.RoomPresenceRules
 import com.kelin.app.feature.chat.ChatFeatureModel
 import com.kelin.app.feature.chat.RoomChatScreen
+import com.kelin.app.feature.craft.CraftBundle
+import com.kelin.app.feature.craft.CraftHostScreen
 import com.kelin.app.feature.memory.MemoryFeatureModel
 import com.kelin.app.feature.memory.MemoryScreen
 import com.kelin.app.feature.room.RoomHostScreen
@@ -46,6 +48,7 @@ internal fun RoomNavigationShell(
     chatFactory: ((RoomNavigationOwner) -> ChatFeatureModel)? = null,
     memoryFactory: ((RoomNavigationOwner) -> MemoryFeatureModel)? = null,
     wizardFactory: ((RoomNavigationOwner) -> WizardService)? = null,
+    craftFactory: ((RoomNavigationOwner) -> CraftBundle)? = null,
     wizardJournalFactory: ((RoomNavigationOwner) -> WizardJournal)? = null,
 ) {
     val owner = room.navigationOwner(accountId)
@@ -56,7 +59,9 @@ internal fun RoomNavigationShell(
 
     // Drop the whole composition, including child page state, when the account or spirit changes.
     key(owner) {
-        ScopedRoomNavigation(owner, room.state, onRetry, chatFactory, memoryFactory, wizardFactory, wizardJournalFactory)
+        ScopedRoomNavigation(
+            owner, room.state, onRetry, chatFactory, memoryFactory, wizardFactory, craftFactory, wizardJournalFactory,
+        )
     }
 }
 
@@ -68,12 +73,14 @@ private fun ScopedRoomNavigation(
     chatFactory: ((RoomNavigationOwner) -> ChatFeatureModel)?,
     memoryFactory: ((RoomNavigationOwner) -> MemoryFeatureModel)?,
     wizardFactory: ((RoomNavigationOwner) -> WizardService)?,
+    craftFactory: ((RoomNavigationOwner) -> CraftBundle)?,
     wizardJournalFactory: ((RoomNavigationOwner) -> WizardJournal)?,
 ) {
     var navigation by remember { mutableStateOf(RoomNavigation(owner)) }
     val chat = remember(chatFactory) { chatFactory?.invoke(owner) }
     val memories = remember(memoryFactory) { memoryFactory?.invoke(owner) }
     val wizard = remember(wizardFactory) { wizardFactory?.invoke(owner) }
+    val craft = remember(craftFactory) { craftFactory?.invoke(owner) }
     val wizardJournal = remember(wizardJournalFactory) { wizardJournalFactory?.invoke(owner) }
     val scope = rememberCoroutineScope()
     BackHandler(enabled = navigation.canGoBack) { navigation = navigation.back() }
@@ -151,6 +158,13 @@ private fun ScopedRoomNavigation(
                             { action -> navigation = navigation.open(RoomRoute.Dock(action)) }
                         } else null,
                     )
+                }
+                RoomTab.CRAFT -> when {
+                    craft == null -> UnavailablePage(
+                        "传艺暂不可用", "传艺服务尚未接入。", content,
+                        "查看接入状态" to { navigation = navigation.open(RoomRoute.ServiceStatus(tab)) },
+                    )
+                    else -> CraftHostScreen(bundle = craft, roomState = roomState, modifier = content)
                 }
                 RoomTab.WIZARD -> when {
                     wizard == null -> UnavailablePage(
