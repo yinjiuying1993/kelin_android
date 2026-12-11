@@ -37,6 +37,7 @@ internal fun BootstrapStartupScreen(
     memories: MemoryService? = null,
     wizardClient: KelinApiClient? = null,
     wizardPending: WizardPendingStore? = null,
+    spiritChatClient: KelinApiClient? = null,
 ) {
     val snapshot by startup.snapshots.collectAsState()
     val chatFactory = remember(startup, chat) {
@@ -50,6 +51,9 @@ internal fun BootstrapStartupScreen(
     }
     val wizardJournalFactory = remember(startup, wizardPending) {
         wizardPending?.let { store -> { owner: RoomNavigationOwner -> startup.wizardJournal(owner, store) } }
+    }
+    val spiritChatFactory = remember(startup, spiritChatClient) {
+        spiritChatClient?.let { client -> { owner: RoomNavigationOwner -> startup.spiritChatScope(owner, client) } }
     }
     var attempt by remember(startup, accountId) { mutableIntStateOf(0) }
     var destination by remember(startup, accountId) {
@@ -87,6 +91,7 @@ internal fun BootstrapStartupScreen(
                     accountId, projected, onRetry = { attempt += 1 }, chatFactory = chatFactory,
                     memoryFactory = memoryFactory, wizardFactory = wizardFactory,
                     wizardJournalFactory = wizardJournalFactory,
+                    spiritChatFactory = spiritChatFactory,
                 )
             }
         }
