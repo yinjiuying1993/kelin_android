@@ -1,0 +1,150 @@
+package com.kelin.app.feature.launch
+
+import com.kelin.app.core.error.ApiRequestException
+import com.kelin.app.core.error.AppError
+import com.kelin.app.core.session.BootstrapOpenResult
+import com.kelin.app.core.session.BootstrapSession
+import com.kelin.app.data.ask.AskService
+import com.kelin.app.data.ask.HttpAskService
+import com.kelin.app.data.chat.ChatHistoryCache
+import com.kelin.app.data.craft.CraftService
+import com.kelin.app.data.craft.HttpCraftService
+import com.kelin.app.data.chat.ChatService
+import com.kelin.app.data.chat.MessagesService
+import com.kelin.app.data.memory.MemoryClientIdStore
+import com.kelin.app.data.memory.MemoryService
+import com.kelin.app.data.network.KelinApiClient
+import com.kelin.app.data.wizard.LiveWizardService
+import com.kelin.app.data.wizard.WizardPendingStore
+import com.kelin.app.data.wizard.WizardService
+import com.kelin.app.domain.model.BootstrapSnapshot
+import com.kelin.app.domain.model.ChatContext
+import com.kelin.app.domain.model.RoomHostUiState
+import com.kelin.app.domain.rules.RoomFourPieceBinding
+import com.kelin.app.domain.rules.RoomHostStateRules
+import com.kelin.app.domain.rules.RoomSceneRules
+import com.kelin.app.feature.chat.ChatFeatureModel
+import com.kelin.app.feature.memory.MemoryFeatureModel
+import com.kelin.app.feature.wizard.WizardJournal
+import kotlinx.coroutines.CancellationException
+import java.time.Instant
+import java.time.ZonedDateTime
+import java.util.UUID
+
+internal sealed interface BootstrapDestination {
+    data object Loading : BootstrapDestination
+    data object NeedsHatch : BootstrapDestination
+    data class Room(val state: RoomHostUiState, val owner: RoomNavigationOwner) : BootstrapDestination
+    data class Retry(val error: AppError) : BootstrapDestination
+}
+
+internal data class RoomChatServices(val chat: ChatService, val messages: MessagesService, val cache: ChatHistoryCache)
+
+internal class BootstrapStartup(private val session: BootstrapSession) {
+    val snapshots get() = session.snapshots
+
+    fun craft(owner: RoomNavigationOwner, client: KelinApiClient): CraftService = scoped(owner) { HttpCraftService(client, it) }
+
+    fun ask(owner: RoomNavigationOwner, client: KelinApiClient): AskService = scoped(owner) { HttpAskService(client, it) }
+
+    private fun <T> scoped(owner: RoomNavigationOwner, make: (() -> Boolean) -> T): T {
+        val reader = session.scopedSnapshot(owner.accountId, owner.spiritId)
+        return make { reader.snapshot?.spirit != null }
+    }
+
+    fun wizard(owner: RoomNavigationOwner, client: KelinApiClient): WizardService {
+        val reader = session.scopedSnapshot(owner.accountId, owner.spiritId)
+        return LiveWizardService(client) { reader.snapshot?.spirit != null }
+    }
+
+    fun wizardJournal(owner: RoomNavigationOwner, store: WizardPendingStore): WizardJournal {
+        val reader = session.scopedSnapshot(owner.accountId, owner.spiritId)
+        return WizardJournal(store, owner.accountId, owner.spiritId) { reader.snapshot?.spirit != null }
+    }
+
+    fun memories(owner: RoomNavigationOwner, service: MemoryService): MemoryFeatureModel {
+        val reader = session.scopedSnapshot(owner.accountId, owner.spiritId)
+        return MemoryFeatureModel(
+            session = reader,
+            memoryService = service,
+            patchApplier = session.scopedPatchApplier(owner.accountId, owner.spiritId),
+            clientIds = MemoryClientIdStore(),
+            accountUserId = owner.accountId,
+            isCurrentSession = { reader.snapshot != null },
+        )
+    }
+
+    fun chat(owner: RoomNavigationOwner, services: RoomChatServices): ChatFeatureModel {
+        val reader = session.scopedSnapshot(owner.accountId, owner.spiritId)
+        return ChatFeatureModel(
+            session = reader,
+            patchApplier = session.scopedPatchApplier(owner.accountId, owner.spiritId),
+            chatService = services.chat,
+            messagesService = services.messages,
+            historyCache = services.cache,
+            accountUserId = owner.accountId,
+            makeContext = {
+                val local = ZonedDateTime.now()
+                ChatContext(local.zone.id, local.hour, "unknown")
+            },
+            now = { Instant.now().toString() },
+        )
+    }
+
+    fun projectRoom(destination: BootstrapDestination.Room, snapshot: BootstrapSnapshot?): BootstrapDestination.Room? {
+        if (session.activeAccountUserId != destination.owner.accountId || snapshot?.spirit?.id != destination.owner.spiritId) {
+            return null
+        }
+        val state = destination.state
+        val failure = when (state) {
+            is RoomHostUiState.Offline -> AppError.NetworkUnavailable
+            is RoomHostUiState.Error -> AppError.Unknown("")
+            else -> null
+        }
+        return room(destination.owner.accountId, snapshot, (state as? RoomHostUiState.Ready)?.isRefreshing == true, failure)
+    }
+
+    suspend fun open(
+        accountId: UUID,
+        onCached: (BootstrapDestination.Room) -> Unit = {},
+    ): BootstrapDestination = try {
+        when (val result = session.open(accountId) { cached ->
+            room(accountId, cached, isRefreshing = true)?.let(onCached)
+        }) {
+            is BootstrapOpenResult.Fresh ->
+                room(accountId, result.snapshot) ?: BootstrapDestination.NeedsHatch
+            is BootstrapOpenResult.CachedFallback -> {
+                val error = result.cause.toAppError()
+                room(accountId, result.snapshot, failure = error) ?: BootstrapDestination.Retry(error)
+            }
+        }
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: Exception) {
+        BootstrapDestination.Retry(error.toAppError())
+    }
+
+    private fun room(
+        accountId: UUID,
+        snapshot: BootstrapSnapshot,
+        isRefreshing: Boolean = false,
+        failure: AppError? = null,
+    ): BootstrapDestination.Room? {
+        val spirit = snapshot.spirit ?: return null
+        val offline = failure == AppError.NetworkUnavailable || failure == AppError.TimedOut
+        return BootstrapDestination.Room(
+            RoomHostStateRules.resolve(
+                snapshot = snapshot,
+                scene = RoomSceneRules.makeScene(spirit, snapshot.room, isOffline = offline),
+                fourPiece = RoomFourPieceBinding.fromSnapshot(snapshot),
+                isLoading = isRefreshing,
+                isOffline = offline,
+                hasError = failure != null && !offline,
+            ),
+            owner = RoomNavigationOwner(accountId, spirit.id),
+        )
+    }
+
+    private fun Throwable.toAppError(): AppError =
+        (this as? ApiRequestException)?.error ?: AppError.Unknown("")
+}

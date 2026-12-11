@@ -1,0 +1,22 @@
+{
+  "ok": true,
+  "data": {
+    "items": [
+      {
+        "id": "40000000-0000-4000-8000-0000000000a1",
+        "question": "灯还亮吗",
+        "spirit_name": "雾生",
+        "spirit_id": null,
+        "official": false,
+        "rank_name": null,
+        "skill_title": null,
+        "rated": false,
+        "rating": null
+      }
+    ],
+    "next_cursor": null,
+    "has_more": false
+  },
+  "request_id": "req-ask-page",
+  "server_time": "2026-11-04T00:00:00Z"
+}

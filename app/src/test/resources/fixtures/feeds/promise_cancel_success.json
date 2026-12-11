@@ -1,0 +1,45 @@
+{
+  "ok": true,
+  "data": {
+    "resource": {
+      "type": "feed",
+      "id": "00000000-0000-4000-8000-000000000070",
+      "version": 2,
+      "kind": "promise",
+      "status": "cancelled",
+      "promise_status": "cancelled"
+    },
+    "patch": {
+      "snapshot_version": 3,
+      "spirit": {
+        "id": "00000000-0000-4000-8000-000000000010",
+        "name": "未名",
+        "egg": "warm",
+        "invite_code": "ABCD2345",
+        "stage": "whelp",
+        "status": "home",
+        "version": 3,
+        "hatched_at": "2026-09-08T00:00:00Z",
+        "created_at": "2026-09-08T00:00:00Z"
+      },
+      "preferences": null,
+      "room": {
+        "stage_image_key": "whelp_image",
+        "letter_key": null,
+        "text_status": "home",
+        "status": "home"
+      },
+      "report": null,
+      "social": null,
+      "memories_upsert": [],
+      "memory_tombstones": [],
+      "postcards_upsert": [],
+      "pact": null
+    },
+    "quotas": [],
+    "events": []
+  },
+  "error": null,
+  "request_id": "00000000-0000-4000-8000-000000000078",
+  "server_time": "2026-09-08T00:00:00Z"
+}

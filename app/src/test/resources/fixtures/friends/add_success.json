@@ -1,0 +1,53 @@
+{
+  "ok": true,
+  "data": {
+    "resource": {
+      "friend_id": "30000000-0000-4000-8000-000000000001",
+      "spirit": {
+        "id": "30000000-0000-4000-8000-000000000010",
+        "title": "阿年",
+        "stage": "formed",
+        "public_marks": ["quiet"],
+        "status": "home"
+      },
+      "created_at": "2026-09-10T08:00:00Z"
+    },
+    "patch": {
+      "snapshot_version": 2,
+      "spirit": null,
+      "preferences": null,
+      "room": null,
+      "report": null,
+      "social": {
+        "friends_upsert": [
+          {
+            "friend_id": "30000000-0000-4000-8000-000000000001",
+            "spirit": {
+              "id": "30000000-0000-4000-8000-000000000010",
+              "title": "阿年",
+              "stage": "formed",
+              "public_marks": ["quiet"],
+              "status": "home"
+            },
+            "created_at": "2026-09-10T08:00:00Z"
+          }
+        ],
+        "friends_removed": []
+      },
+      "memories_upsert": [],
+      "memory_tombstones": [],
+      "postcards_upsert": []
+    },
+    "quotas": [],
+    "events": [
+      {
+        "id": "30000000-0000-4000-8000-0000000000e1",
+        "type": "friend.added",
+        "occurred_at": "2026-09-10T08:00:02Z"
+      }
+    ]
+  },
+  "error": null,
+  "request_id": "fixture-friend-add",
+  "server_time": "2026-09-10T08:00:02Z"
+}

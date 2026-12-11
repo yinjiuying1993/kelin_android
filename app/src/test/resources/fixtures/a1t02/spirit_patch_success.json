@@ -1,0 +1,49 @@
+{
+  "ok": true,
+  "data": {
+    "resource": {
+      "type": "spirit",
+      "id": "00000000-0000-4000-8000-000000000010",
+      "version": 2
+    },
+    "patch": {
+      "snapshot_version": 2,
+      "spirit": {
+        "id": "00000000-0000-4000-8000-000000000010",
+        "name": "雾生",
+        "egg": "warm",
+        "invite_code": "ABCD2345",
+        "stage": "formed",
+        "status": "home",
+        "version": 2,
+        "hatched_at": "2026-09-08T00:00:00Z",
+        "created_at": "2026-09-08T00:00:00Z"
+      },
+      "preferences": {
+        "tts_on": true,
+        "visit_on": false,
+        "timezone": "Asia/Shanghai",
+        "default_city": "上海",
+        "location_weather_on": false,
+        "remote_search_on": true
+      },
+      "room": {
+        "stage_image_key": "formed_image",
+        "letter_key": null,
+        "text_status": "home",
+        "status": "home"
+      },
+      "report": null,
+      "social": null,
+      "memories_upsert": [],
+      "memory_tombstones": [],
+      "postcards_upsert": [],
+      "pact": null
+    },
+    "quotas": [],
+    "events": []
+  },
+  "error": null,
+  "request_id": "00000000-0000-4000-8000-0000000000d1",
+  "server_time": "2026-09-12T10:00:00Z"
+}

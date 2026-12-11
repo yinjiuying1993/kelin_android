@@ -1,0 +1,70 @@
+{
+  "ok": true,
+  "data": {
+    "schema_version": 2,
+    "snapshot_version": 184,
+    "api_version": "v1",
+    "spirit": {
+      "id": "00000000-0000-4000-8000-000000000201",
+      "name": "雾生",
+      "egg": "cold",
+      "invite_code": "WXYZ6789",
+      "stage": "formed",
+      "status": "home",
+      "version": 184,
+      "hatched_at": "2026-09-01T03:46:00Z",
+      "created_at": "2026-08-30T03:46:00Z"
+    },
+    "room": {
+      "stage_image_key": "formed_image",
+      "letter_key": null,
+      "text_status": "home",
+      "status": "home"
+    },
+    "latest_memories": [
+      {
+        "id": "50000000-0000-4000-8000-000000000001",
+        "type": "preference",
+        "summary": "希望被叫阿年",
+        "tags": ["name"],
+        "salience": 80,
+        "confidence": 0.9,
+        "status": "active",
+        "version": 1,
+        "created_at": "2026-09-02T03:46:00Z"
+      },
+      {
+        "id": "50000000-0000-4000-8000-000000000002",
+        "type": "relationship",
+        "summary": "你离开过",
+        "tags": ["recall"],
+        "salience": 70,
+        "confidence": 1.0,
+        "status": "active",
+        "version": 1,
+        "created_at": "2026-09-03T03:46:00Z"
+      }
+    ],
+    "unread_postcards": [],
+    "quotas": [
+      {
+        "capability": "food",
+        "used": 1,
+        "limit": 3,
+        "reset_at": "2026-09-08T16:00:00Z"
+      },
+      {
+        "capability": "chat",
+        "used": 12,
+        "limit": 100,
+        "reset_at": "2026-09-08T16:00:00Z"
+      }
+    ],
+    "feature_flags": {
+      "remote_search": true
+    }
+  },
+  "error": null,
+  "request_id": "00000000-0000-4000-8000-000000000041",
+  "server_time": "2026-09-08T03:46:00Z"
+}

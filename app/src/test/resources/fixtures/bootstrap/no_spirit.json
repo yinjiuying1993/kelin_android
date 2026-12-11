@@ -1,0 +1,19 @@
+{
+  "ok": true,
+  "data": {
+    "schema_version": 2,
+    "snapshot_version": 0,
+    "api_version": "v1",
+    "spirit": null,
+    "room": null,
+    "latest_memories": [],
+    "unread_postcards": [],
+    "quotas": [],
+    "feature_flags": {
+      "remote_search": true
+    }
+  },
+  "error": null,
+  "request_id": "00000000-0000-4000-8000-000000000021",
+  "server_time": "2026-09-08T00:00:00Z"
+}

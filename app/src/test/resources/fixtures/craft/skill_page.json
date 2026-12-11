@@ -1,0 +1,32 @@
+{
+  "ok": true,
+  "data": {
+    "total_points": 1512,
+    "items": [
+      {
+        "id": "40000000-0000-4000-8000-0000000000c1",
+        "title": "看灯",
+        "visibility": "private",
+        "points": 12,
+        "rank_name": "门边学徒",
+        "points_to_next": 88,
+        "at_max_rank": false,
+        "updated_at": "2026-11-04T00:00:00Z"
+      },
+      {
+        "id": "40000000-0000-4000-8000-0000000000c2",
+        "title": "守夜",
+        "visibility": "public",
+        "points": 1500,
+        "rank_name": "镇场宗师",
+        "points_to_next": null,
+        "at_max_rank": true,
+        "updated_at": "2026-11-04T00:00:00Z"
+      }
+    ],
+    "next_cursor": null,
+    "has_more": false
+  },
+  "request_id": "req-craft-page",
+  "server_time": "2026-11-04T00:00:00Z"
+}

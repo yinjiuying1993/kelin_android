@@ -1,0 +1,18 @@
+{
+  "ok": true,
+  "data": {
+    "id": "40000000-0000-4000-8000-0000000000c1",
+    "title": "看灯",
+    "visibility": "private",
+    "points": 12,
+    "rank_name": "门边学徒",
+    "points_to_next": 88,
+    "at_max_rank": false,
+    "updated_at": "2026-11-04T00:00:00Z",
+    "keywords": ["灯"],
+    "description": "先看暗处。",
+    "reference_links": []
+  },
+  "request_id": "req-craft-detail",
+  "server_time": "2026-11-04T00:00:00Z"
+}

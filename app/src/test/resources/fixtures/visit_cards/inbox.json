@@ -1,0 +1,30 @@
+{
+  "ok": true,
+  "data": {
+    "items": [
+      {
+        "id": "40000000-0000-4000-8000-000000000001",
+        "kind": "visit",
+        "official": false,
+        "unread": true,
+        "occurred_at": "2026-09-10T08:00:00Z",
+        "peer": { "title": "阿年", "stage": "formed" },
+        "is_default": false,
+        "body": "路过你家，灯还亮着。",
+        "voice_seconds": null,
+        "voice_title": null,
+        "voice_url": null,
+        "image_title": null,
+        "image_caption": null,
+        "image_url": null,
+        "reply_title": null,
+        "reply_status": "open"
+      }
+    ],
+    "next_cursor": null,
+    "has_more": false
+  },
+  "error": null,
+  "request_id": "fixture-visit-cards-inbox",
+  "server_time": "2026-09-10T08:00:02Z"
+}

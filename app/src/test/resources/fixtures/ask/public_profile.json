@@ -1,0 +1,18 @@
+{
+  "ok": true,
+  "data": {
+    "id": "20000000-0000-4000-8000-000000000001",
+    "name": "雾生",
+    "display_name": "雾生",
+    "avatar_url": "https://example.com/spirit.png",
+    "help_count": 0,
+    "skills": [
+      {
+        "title": "看灯",
+        "rank_name": "门边学徒"
+      }
+    ]
+  },
+  "request_id": "req-ask-public",
+  "server_time": "2026-11-04T00:00:00Z"
+}

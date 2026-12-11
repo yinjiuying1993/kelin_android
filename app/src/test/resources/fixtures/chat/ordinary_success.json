@@ -1,0 +1,37 @@
+{
+  "ok": true,
+  "data": {
+    "resource": {
+      "type": "chat_turn",
+      "generation_source": "stub",
+      "user_message": {
+        "id": "10000000-0000-4000-8000-000000000001",
+        "content": "亮着。今天还下雨了。"
+      },
+      "spirit_message": {
+        "id": "10000000-0000-4000-8000-000000000002",
+        "content": "雨下得大的时候，屋檐下会很安静。"
+      },
+      "conversation_window_id": "40000000-0000-4000-8000-000000000001",
+      "should_extract": false,
+      "usage": { "input_units": 12, "output_units": 8 }
+    },
+    "patch": {
+      "snapshot_version": 2,
+      "spirit": null,
+      "room": null
+    },
+    "quotas": [
+      {
+        "capability": "chat",
+        "used": 1,
+        "limit": 100,
+        "reset_at": "2026-09-12T16:00:00Z"
+      }
+    ],
+    "events": []
+  },
+  "error": null,
+  "request_id": "fixture-chat-ordinary",
+  "server_time": "2026-09-10T08:00:02Z"
+}

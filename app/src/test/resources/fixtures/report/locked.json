@@ -1,0 +1,19 @@
+{
+  "ok": true,
+  "data": {
+    "status": "locked",
+    "report_id": null,
+    "eligibility": {
+      "is_eligible": false,
+      "eligible_at": "2026-09-15T00:00:00Z",
+      "days_remaining": 2,
+      "required_dialogue_rounds": 10,
+      "completed_dialogue_rounds": 7,
+      "dialogue_rounds_remaining": 3
+    },
+    "card": null
+  },
+  "error": null,
+  "request_id": "fixture-report-locked",
+  "server_time": "2026-09-13T00:00:00Z"
+}

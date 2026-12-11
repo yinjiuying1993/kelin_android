@@ -1,0 +1,26 @@
+{
+  "ok": true,
+  "data": {
+    "id": "40000000-0000-4000-8000-000000000091",
+    "status": "returned",
+    "body": "灯给你留着。",
+    "voice_seconds": null,
+    "voice_title": null,
+    "voice_url": null,
+    "image_title": null,
+    "image_caption": null,
+    "image_url": null,
+    "reply_title": null,
+    "client_id": "40000000-0000-4000-8000-0000000000c1",
+    "kind": "visit",
+    "official": false,
+    "unread": false,
+    "occurred_at": "2026-09-10T08:00:00Z",
+    "peer": { "title": "阿年", "stage": "formed" },
+    "is_default": false,
+    "reply_status": "returned"
+  },
+  "error": null,
+  "request_id": "fixture-visit-card-reply",
+  "server_time": "2026-09-10T08:05:00Z"
+}
