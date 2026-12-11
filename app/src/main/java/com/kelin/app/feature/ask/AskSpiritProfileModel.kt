@@ -35,6 +35,9 @@ class AskSpiritProfileModel(
             isOfficial = official,
         )
 
+    /** Target spirit UUID for SpiritChat when the chat button is permitted. */
+    fun chatTargetSpiritId(): UUID? = spiritId.takeIf { showsChatButton }
+
     suspend fun load() {
         if (isOffline) {
             loadError = AppError.NetworkUnavailable

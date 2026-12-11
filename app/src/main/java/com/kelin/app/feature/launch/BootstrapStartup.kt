@@ -6,6 +6,11 @@ import com.kelin.app.core.session.BootstrapOpenResult
 import com.kelin.app.core.session.BootstrapSession
 import com.kelin.app.data.ask.AskService
 import com.kelin.app.data.ask.HttpAskService
+import com.kelin.app.data.spiritchat.HttpSpiritChatService
+import com.kelin.app.data.spiritchat.OkHttpSpiritChatSocket
+import com.kelin.app.data.spiritchat.SpiritChatService
+import com.kelin.app.data.spiritchat.SpiritChatSocket
+import com.kelin.app.feature.spiritchat.SpiritChatScope
 import com.kelin.app.data.chat.ChatHistoryCache
 import com.kelin.app.data.craft.CraftService
 import com.kelin.app.data.craft.HttpCraftService
@@ -46,6 +51,22 @@ internal class BootstrapStartup(private val session: BootstrapSession) {
     fun craft(owner: RoomNavigationOwner, client: KelinApiClient): CraftService = scoped(owner) { HttpCraftService(client, it) }
 
     fun ask(owner: RoomNavigationOwner, client: KelinApiClient): AskService = scoped(owner) { HttpAskService(client, it) }
+
+    fun spiritChat(owner: RoomNavigationOwner, client: KelinApiClient): SpiritChatService =
+        scoped(owner) { HttpSpiritChatService(client, it) }
+
+    fun spiritChatSocket(owner: RoomNavigationOwner, client: KelinApiClient): SpiritChatSocket =
+        scoped(owner) { OkHttpSpiritChatSocket(client.spiritChatStreamTransport(), it) }
+
+    fun spiritChatScope(owner: RoomNavigationOwner, client: KelinApiClient): SpiritChatScope {
+        val reader = session.scopedSnapshot(owner.accountId, owner.spiritId)
+        val isCurrent = { reader.snapshot?.spirit != null }
+        return SpiritChatScope(
+            session = reader,
+            service = HttpSpiritChatService(client, isCurrent),
+            socket = OkHttpSpiritChatSocket(client.spiritChatStreamTransport(), isCurrent),
+        )
+    }
 
     private fun <T> scoped(owner: RoomNavigationOwner, make: (() -> Boolean) -> T): T {
         val reader = session.scopedSnapshot(owner.accountId, owner.spiritId)

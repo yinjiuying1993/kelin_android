@@ -34,6 +34,13 @@ internal sealed interface RoomRoute {
     }
 
     data class ServiceStatus(override val tab: RoomTab) : RoomRoute
+
+    data class SpiritChat(
+        val peerSpiritId: UUID? = null,
+        val peerName: String = "",
+    ) : RoomRoute {
+        override val tab = RoomTab.ASK
+    }
 }
 
 /** Separate back stack per tab. No owner means there is no authorized navigation surface. */
