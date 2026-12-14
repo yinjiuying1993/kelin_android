@@ -7,7 +7,7 @@ import com.kelin.app.data.network.dto.BootstrapSnapshotDto
 import com.kelin.app.data.network.mapper.BootstrapMapper
 import com.kelin.app.domain.model.BootstrapSnapshot
 
-/** Transport verified against the Android fixtures; not installed in the live app graph. */
+/** Live `/api/v1/bootstrap` transport verified against the Android fixtures. */
 internal class HttpBootstrapService(private val api: KelinApiClient) : BootstrapService {
     override suspend fun fetchBootstrap(): BootstrapSnapshot {
         val response = api.getWithMetadata("/bootstrap", BootstrapSnapshotDto.serializer(), timeoutSeconds = 15)

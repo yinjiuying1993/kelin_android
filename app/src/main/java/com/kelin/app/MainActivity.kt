@@ -7,6 +7,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
@@ -33,6 +34,7 @@ import com.kelin.app.core.error.AppError
 import com.kelin.app.core.error.ErrorCopy
 import com.kelin.app.data.auth.SupabaseSessionManager
 import com.kelin.app.debug.DebugPanelHost
+import com.kelin.app.feature.launch.BootstrapStartupScreen
 import com.kelin.app.ui.ConfigurationErrorScreen
 import com.kelin.app.ui.theme.KelinTheme
 
@@ -85,26 +87,36 @@ private fun AuthStartup(services: AppServices) {
         }
     }
 
+    val error = failure ?: AppError.Unauthenticated.takeIf { opened && activeAccount == null }
+    val accountId = activeAccount
+    when {
+        error != null -> AuthStatusMessage {
+            val copy = ErrorCopy.app(error)
+            Text(copy.title, style = MaterialTheme.typography.titleLarge)
+            Text(copy.message)
+            Button(onClick = { attempt += 1 }) { Text("再试一次") }
+        }
+        opened && accountId != null -> BootstrapStartupScreen(
+            startup = services.startup,
+            accountId = accountId,
+            wizardClient = services.api,
+            wizardPending = services.local.wizardPending,
+        )
+        else -> AuthStatusMessage {
+            CircularProgressIndicator()
+            Text("正在连接…")
+        }
+    }
+}
+
+@Composable
+private fun AuthStatusMessage(content: @Composable ColumnScope.() -> Unit) {
     Column(
         modifier = Modifier.fillMaxSize().padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        val error = failure ?: AppError.Unauthenticated.takeIf { opened && activeAccount == null }
-        when {
-            error != null -> {
-                val copy = ErrorCopy.app(error)
-                Text(copy.title, style = MaterialTheme.typography.titleLarge)
-                Text(copy.message)
-                Button(onClick = { attempt += 1 }) { Text("再试一次") }
-            }
-            opened -> Text("账号已连接，房间服务暂未接入。")
-            else -> {
-                CircularProgressIndicator()
-                Text("正在连接…")
-            }
-        }
-    }
+        content = content,
+    )
 }
 
 @Composable
