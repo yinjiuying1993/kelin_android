@@ -3,6 +3,7 @@ package com.kelin.app.feature.craft
 import com.kelin.app.core.session.SessionSnapshotReader
 import com.kelin.app.data.craft.CraftService
 import com.kelin.app.data.v3.V3ClientIdStore
+import com.kelin.app.domain.model.SpiritStage
 import com.kelin.app.domain.rules.V3SpiritGateRules
 import java.util.UUID
 
@@ -24,6 +25,10 @@ class CraftBundle(
     )
 
     fun hasSpirit(): Boolean = V3SpiritGateRules.hasSpirit(session.snapshot)
+
+    fun spiritName(): String = session.snapshot?.spirit?.name?.takeIf { it.isNotBlank() } ?: "寄灵"
+
+    fun spiritStage(): SpiritStage = session.snapshot?.spirit?.stage ?: SpiritStage.WHELP
 
     fun detail(craftId: UUID): CraftSkillDetailModel = CraftSkillDetailModel(
         craftId = craftId,
