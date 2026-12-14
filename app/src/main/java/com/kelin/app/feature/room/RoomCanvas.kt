@@ -6,35 +6,47 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.kelin.app.domain.model.RoomCanvasLayer
 import com.kelin.app.domain.model.RoomDockAction
 import com.kelin.app.domain.model.RoomFourPiece
 import com.kelin.app.domain.model.RoomSceneModel
@@ -59,6 +71,9 @@ object RoomCanvasTags {
     const val LETTER = "room_four_piece_letter"
     const val TEXT_STATUS = "room_four_piece_text_status"
 
+    const val SPIRIT_3D = "room_spirit_3d_model"
+    const val SPIRIT_2D_FALLBACK = "room_spirit_2d_fallback"
+
     val layerTagsInOrder: List<String> = listOf(BACKGROUND, SPIRIT, DOCK, OVERLAY)
     val fourPieceTags: List<String> = listOf(STAGE_IMAGE, EMOTION_LABEL, LETTER, TEXT_STATUS)
 }
@@ -73,6 +88,7 @@ fun RoomCanvas(
     modifier: Modifier = Modifier,
     onPrimaryAction: (() -> Unit)? = null,
     primaryAction: RoomDockAction = scene.primaryDockAction,
+    onSpiritTap: (() -> Unit)? = null,
 ) {
     val stageName = roomStageName(scene, fourPiece)
     Box(modifier.fillMaxSize().testTag(RoomCanvasTags.CANVAS)) {
@@ -87,13 +103,24 @@ fun RoomCanvas(
             RoomOverlayLayer(scene, fourPiece, Modifier.fillMaxWidth().testTag(RoomCanvasTags.OVERLAY))
             BoxWithConstraints(
                 Modifier.weight(1f).fillMaxWidth().testTag(RoomCanvasTags.SPIRIT),
-                contentAlignment = Alignment.Center,
+                contentAlignment = BiasAlignment(
+                    horizontalBias = 0f,
+                    verticalBias = RoomSpiritLayoutMetrics.SPIRIT_VERTICAL_BIAS,
+                ),
             ) {
                 if (scene.spiritVisible && maxHeight > 0.dp) {
+                    val baseSize = minOf(maxWidth * 0.85f, maxHeight, RoomSpiritLayoutMetrics.BASE_SPIRIT_MAX_SIZE_DP.dp)
+                    val viewportSize = minOf(
+                        baseSize * RoomSpiritLayoutMetrics.MODEL_DISPLAY_SCALE,
+                        maxWidth,
+                        maxHeight,
+                    )
                     RoomSpiritLayer(
                         stageImageName = stageName,
                         title = scene.title,
-                        modifier = Modifier.size(minOf(maxWidth * 0.85f, maxHeight, 300.dp)),
+                        onSpiritTap = onSpiritTap,
+                        modifier = Modifier.size(viewportSize),
+                        fallbackImageSize = baseSize,
                     )
                 }
             }
@@ -139,6 +166,108 @@ private fun RoomBackgroundLayer(
 private fun RoomSpiritLayer(
     title: String,
     stageImageName: String,
+    onSpiritTap: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+    fallbackImageSize: androidx.compose.ui.unit.Dp = RoomSpiritLayoutMetrics.BASE_SPIRIT_MAX_SIZE_DP.dp,
+) {
+    val context = LocalContext.current
+    val isInspectionMode = LocalInspectionMode.current
+
+    val initialRenderMode = remember(context, isInspectionMode, stageImageName) {
+        val supportsGlEs3 = !isInspectionMode && isOpenGlEs3Supported(context)
+        val resolvedAssetPath = if (supportsGlEs3) {
+            RoomSpirit3DAssetResolver.resolveModelAssetForStage(stageImageName) { path ->
+                assetExistsInContext(context, path)
+            }
+        } else {
+            null
+        }
+        resolveInitialSpiritRenderMode(
+            isInspectionMode = isInspectionMode,
+            supportsOpenGlEs3 = supportsGlEs3,
+            assetPath = resolvedAssetPath,
+        )
+    }
+
+    var renderMode by remember(initialRenderMode) { mutableStateOf(initialRenderMode) }
+
+    val hotspotModifier = if (onSpiritTap != null) {
+        Modifier.clickable(
+            interactionSource = remember { MutableInteractionSource() },
+            indication = null,
+            role = Role.Button,
+            onClick = onSpiritTap,
+        )
+    } else {
+        Modifier
+    }
+
+    Box(
+        modifier = modifier
+            .then(hotspotModifier)
+            .semantics { contentDescription = "$title 的精灵形象" }
+            .testTag(RoomCanvasTags.STAGE_IMAGE),
+        contentAlignment = Alignment.Center,
+    ) {
+        RoomSpiritGroundShadow(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = KelinSpacing.small)
+                .width(fallbackImageSize * 0.56f)
+                .height(22.dp),
+        )
+
+        when (val mode = renderMode) {
+            is RoomSpiritRenderMode.Model3D -> {
+                if (!mode.isReady) {
+                    RoomSpirit2DFallback(
+                        title = title,
+                        stageImageName = stageImageName,
+                        modifier = Modifier.size(fallbackImageSize),
+                    )
+                }
+                RoomSpirit3DModelView(
+                    assetPath = mode.assetPath,
+                    onModelReady = { renderMode = renderMode.onModelReady() },
+                    onRenderFailed = { reason -> renderMode = renderMode.onRenderFailed(reason) },
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag(RoomCanvasTags.SPIRIT_3D),
+                )
+            }
+            is RoomSpiritRenderMode.Fallback2D -> {
+                RoomSpirit2DFallback(
+                    title = title,
+                    stageImageName = stageImageName,
+                    modifier = Modifier
+                        .size(fallbackImageSize)
+                        .testTag(RoomCanvasTags.SPIRIT_2D_FALLBACK),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RoomSpiritGroundShadow(modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        drawOval(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    Color.Black.copy(alpha = 0.28f),
+                    Color.Transparent,
+                ),
+                center = Offset(size.width * 0.5f, size.height * 0.5f),
+                radius = size.width * 0.5f,
+            ),
+        )
+    }
+}
+
+@Composable
+private fun RoomSpirit2DFallback(
+    title: String,
+    stageImageName: String,
     modifier: Modifier = Modifier,
 ) {
     val resources = LocalContext.current.resources
@@ -152,7 +281,7 @@ private fun RoomSpiritLayer(
             }
         }
     }
-    Box(modifier.testTag(RoomCanvasTags.STAGE_IMAGE), contentAlignment = Alignment.Center) {
+    Box(modifier, contentAlignment = Alignment.Center) {
         if (drawable != null) {
             Image(
                 painter = painterResource(drawable),
