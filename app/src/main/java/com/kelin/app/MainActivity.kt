@@ -4,8 +4,8 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
@@ -33,8 +33,11 @@ import com.kelin.app.core.error.ApiRequestException
 import com.kelin.app.core.error.AppError
 import com.kelin.app.core.error.ErrorCopy
 import com.kelin.app.data.auth.SupabaseSessionManager
+import com.kelin.app.data.chat.HttpChatServices
+import com.kelin.app.data.memory.HttpMemoryService
 import com.kelin.app.debug.DebugPanelHost
 import com.kelin.app.feature.launch.BootstrapStartupScreen
+import com.kelin.app.feature.launch.RoomChatServices
 import com.kelin.app.ui.ConfigurationErrorScreen
 import com.kelin.app.ui.theme.KelinTheme
 
@@ -73,6 +76,11 @@ class MainActivity : ComponentActivity() {
 private fun AuthStartup(services: AppServices) {
     val auth: SupabaseSessionManager = services.auth
     val activeAccount by auth.activeAccountId.collectAsState()
+    val chatServices = remember(services) {
+        val httpChat = HttpChatServices(services.api)
+        RoomChatServices(chat = httpChat, messages = httpChat, cache = services.local.chatHistory)
+    }
+    val memoryService = remember(services) { HttpMemoryService(services.api) }
     var attempt by remember { mutableIntStateOf(0) }
     var opened by remember { mutableStateOf(false) }
     var failure by remember { mutableStateOf<AppError?>(null) }
@@ -99,8 +107,14 @@ private fun AuthStartup(services: AppServices) {
         opened && accountId != null -> BootstrapStartupScreen(
             startup = services.startup,
             accountId = accountId,
+            chat = chatServices,
+            memories = memoryService,
             wizardClient = services.api,
+            craftClient = services.api,
             wizardPending = services.local.wizardPending,
+            askClient = services.api,
+            spiritChatClient = services.api,
+            roomClient = services.api,
         )
         else -> AuthStatusMessage {
             CircularProgressIndicator()
@@ -125,7 +139,7 @@ internal fun KelinPlaceholder(
     modifier: Modifier = Modifier,
 ) {
     Box(modifier = modifier.fillMaxSize()) {
-        Text("样例环境：从调试面板打开本地演示。", modifier = Modifier.align(Alignment.Center))
+        Text("请配置真实的 secrets.properties 以连接线上服务。", modifier = Modifier.align(Alignment.Center))
         DebugPanelHost(
             environment = config.environment.raw,
             modifier = Modifier.align(Alignment.TopEnd),

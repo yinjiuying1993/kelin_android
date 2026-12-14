@@ -14,6 +14,11 @@ import com.kelin.app.data.chat.MessagesService
 import com.kelin.app.data.memory.MemoryClientIdStore
 import com.kelin.app.data.memory.MemoryService
 import com.kelin.app.data.network.KelinApiClient
+import com.kelin.app.data.recall.HttpRecallService
+import com.kelin.app.data.recall.RecallClientIdStore
+import com.kelin.app.data.recall.RecallService
+import com.kelin.app.data.room.HttpRoomSpiritProfileService
+import com.kelin.app.data.room.RoomSpiritProfileService
 import com.kelin.app.data.spiritchat.HttpSpiritChatService
 import com.kelin.app.data.spiritchat.OkHttpSpiritChatSocket
 import com.kelin.app.data.spiritchat.SpiritChatService
@@ -32,6 +37,7 @@ import com.kelin.app.feature.ask.AskTabScope
 import com.kelin.app.feature.chat.ChatFeatureModel
 import com.kelin.app.feature.craft.CraftBundle
 import com.kelin.app.feature.memory.MemoryFeatureModel
+import com.kelin.app.feature.room.RoomHomeController
 import com.kelin.app.feature.spiritchat.SpiritChatScope
 import com.kelin.app.feature.wizard.WizardJournal
 import kotlinx.coroutines.CancellationException
@@ -108,6 +114,31 @@ internal class BootstrapStartup(private val session: BootstrapSession) {
     fun wizardJournal(owner: RoomNavigationOwner, store: WizardPendingStore): WizardJournal {
         val reader = session.scopedSnapshot(owner.accountId, owner.spiritId)
         return WizardJournal(store, owner.accountId, owner.spiritId) { reader.snapshot?.spirit != null }
+    }
+
+    fun recall(owner: RoomNavigationOwner, client: KelinApiClient): RecallService =
+        scoped(owner) { HttpRecallService(client, it) }
+
+    fun spiritProfile(owner: RoomNavigationOwner, client: KelinApiClient): RoomSpiritProfileService =
+        scoped(owner) { HttpRoomSpiritProfileService(client, it) }
+
+    fun roomHomeController(
+        owner: RoomNavigationOwner,
+        client: KelinApiClient,
+        onBootstrapRefresh: () -> Unit,
+        recallClientIds: RecallClientIdStore = RecallClientIdStore(),
+    ): RoomHomeController {
+        val reader = session.scopedSnapshot(owner.accountId, owner.spiritId)
+        val isCurrent = { reader.snapshot?.spirit != null }
+        return RoomHomeController(
+            session = reader,
+            patchApplier = session.scopedPatchApplier(owner.accountId, owner.spiritId),
+            recallService = HttpRecallService(client, isCurrent),
+            spiritProfileService = HttpRoomSpiritProfileService(client, isCurrent),
+            recallClientIds = recallClientIds,
+            accountUserId = owner.accountId,
+            onBootstrapRefresh = onBootstrapRefresh,
+        )
     }
 
     fun memories(owner: RoomNavigationOwner, service: MemoryService): MemoryFeatureModel {

@@ -33,6 +33,22 @@ internal sealed interface RoomRoute {
         override val tab = RoomTab.ROOM
     }
 
+    data object Messages : RoomRoute {
+        override val tab = RoomTab.ROOM
+    }
+
+    data object OwnSpirit : RoomRoute {
+        override val tab = RoomTab.ROOM
+    }
+
+    data object Social : RoomRoute {
+        override val tab = RoomTab.ROOM
+    }
+
+    data object Settings : RoomRoute {
+        override val tab = RoomTab.ROOM
+    }
+
     data class ServiceStatus(override val tab: RoomTab) : RoomRoute
 
     data class SpiritChat(
@@ -52,6 +68,8 @@ internal data class RoomNavigation(
     val current: RoomRoute? get() = paths[selected]?.lastOrNull()
     val canGoBack: Boolean get() = selected != RoomTab.ROOM || current != null
 
+    fun currentFor(tab: RoomTab): RoomRoute? = paths[tab]?.lastOrNull()
+
     fun withOwner(next: RoomNavigationOwner?): RoomNavigation =
         if (owner == next) this else RoomNavigation(next)
 
@@ -62,6 +80,10 @@ internal data class RoomNavigation(
         val updated = paths[selected].orEmpty() + route
         return copy(paths = paths + (selected to updated))
     }
+
+    fun clearV3TabsOnSpiritLoss(): RoomNavigation = copy(
+        paths = paths - RoomTab.CRAFT - RoomTab.ASK - RoomTab.WIZARD,
+    )
 
     fun back(): RoomNavigation {
         if (owner == null) return this

@@ -2,25 +2,24 @@ package com.kelin.app.feature.room
 
 import android.content.res.Resources
 import android.util.TypedValue
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -31,13 +30,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Fill
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
@@ -51,11 +47,9 @@ import com.kelin.app.domain.model.RoomDockAction
 import com.kelin.app.domain.model.RoomFourPiece
 import com.kelin.app.domain.model.RoomSceneModel
 import com.kelin.app.domain.model.SpiritStatus
-import com.kelin.app.domain.rules.RoomPresenceRules
 import com.kelin.app.ui.theme.KelinColor
 import com.kelin.app.ui.theme.KelinRadius
 import com.kelin.app.ui.theme.KelinSpacing
-import com.kelin.app.ui.theme.KelinTypography
 
 object RoomCanvasTags {
     const val HOST = "room_host"
@@ -79,7 +73,9 @@ object RoomCanvasTags {
 }
 
 /**
- * The room art sits behind the foreground. Letter, portrait and Dock reserve separate space.
+ * Room scene stack matching iOS `RoomSceneStack`:
+ * 1. Environment layer by `scene.primaryState` (`.home` / `.away` / `.study` / `.lost`)
+ * 2. Spirit entity layer centered at (0.5, 0.46) when `scene.spiritVisible == true`
  */
 @Composable
 fun RoomCanvas(
@@ -89,31 +85,72 @@ fun RoomCanvas(
     onPrimaryAction: (() -> Unit)? = null,
     primaryAction: RoomDockAction = scene.primaryDockAction,
     onSpiritTap: (() -> Unit)? = null,
+    spiritName: String = scene.title,
+    isRecalling: Boolean = false,
+    showsRecallButton: Boolean = true,
+    onBookshelfTap: (() -> Unit)? = null,
+    onPaperNoteTap: (() -> Unit)? = null,
+    onAwayRecallTap: (() -> Unit)? = null,
+    onAwaySocialTap: (() -> Unit)? = null,
 ) {
     val stageName = roomStageName(scene, fourPiece)
-    Box(modifier.fillMaxSize().testTag(RoomCanvasTags.CANVAS)) {
-        RoomBackgroundLayer(
-            state = scene.primaryState,
-            modifier = Modifier.matchParentSize().testTag(RoomCanvasTags.BACKGROUND),
-        )
-        Column(
-            Modifier.fillMaxSize().padding(horizontal = KelinSpacing.pageHorizontal, vertical = KelinSpacing.small),
-            horizontalAlignment = Alignment.CenterHorizontally,
+    val activeLetter = fourPiece?.letter ?: scene.letter
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(horizontal = KelinSpacing.pageHorizontal)
+            .testTag(RoomCanvasTags.CANVAS),
+    ) {
+        // 1. Environment layer
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .testTag(RoomCanvasTags.BACKGROUND),
         ) {
-            RoomOverlayLayer(scene, fourPiece, Modifier.fillMaxWidth().testTag(RoomCanvasTags.OVERLAY))
+            when (scene.primaryState) {
+                SpiritStatus.HOME -> RoomHomeEnvironmentView(
+                    letter = activeLetter,
+                    onBookshelfTap = onBookshelfTap,
+                    onPaperNoteTap = onPaperNoteTap,
+                )
+                SpiritStatus.AWAY -> RoomAwayEnvironmentView(
+                    spiritName = spiritName,
+                    letter = activeLetter,
+                    isRecalling = isRecalling,
+                    showsRecallButton = showsRecallButton,
+                    onPaperNoteTap = { onPaperNoteTap?.invoke() },
+                    onRecallTap = { onAwayRecallTap?.invoke() },
+                    onGoSocialTap = { onAwaySocialTap?.invoke() ?: onPrimaryAction?.invoke() },
+                )
+                SpiritStatus.STUDY, SpiritStatus.LOST -> RoomLegacyEnvironmentView(
+                    primaryState = scene.primaryState,
+                    letter = activeLetter,
+                )
+            }
+        }
+
+        // 2. Spirit entity layer (only rendered when spiritVisible == true, i.e., HOME)
+        if (scene.spiritVisible) {
             BoxWithConstraints(
-                Modifier.weight(1f).fillMaxWidth().testTag(RoomCanvasTags.SPIRIT),
+                modifier = Modifier
+                    .matchParentSize()
+                    .testTag(RoomCanvasTags.SPIRIT),
                 contentAlignment = BiasAlignment(
                     horizontalBias = 0f,
                     verticalBias = RoomSpiritLayoutMetrics.SPIRIT_VERTICAL_BIAS,
                 ),
             ) {
-                if (scene.spiritVisible && maxHeight > 0.dp) {
-                    val baseSize = minOf(maxWidth * 0.85f, maxHeight, RoomSpiritLayoutMetrics.BASE_SPIRIT_MAX_SIZE_DP.dp)
+                if (maxHeight > 0.dp) {
+                    val baseSize = minOf(
+                        maxWidth * 0.85f,
+                        maxHeight * 0.68f,
+                        RoomSpiritLayoutMetrics.BASE_SPIRIT_MAX_SIZE_DP.dp,
+                    )
                     val viewportSize = minOf(
                         baseSize * RoomSpiritLayoutMetrics.MODEL_DISPLAY_SCALE,
                         maxWidth,
-                        maxHeight,
+                        maxHeight * 0.78f,
                     )
                     RoomSpiritLayer(
                         stageImageName = stageName,
@@ -124,40 +161,6 @@ fun RoomCanvas(
                     )
                 }
             }
-            RoomDockLayer(
-                title = RoomPresenceRules.dockActionTitle(primaryAction),
-                onClick = onPrimaryAction,
-                modifier = Modifier.fillMaxWidth().testTag(RoomCanvasTags.DOCK),
-            )
-        }
-    }
-}
-
-@Composable
-private fun RoomBackgroundLayer(
-    state: SpiritStatus,
-    modifier: Modifier = Modifier,
-) {
-    // Static room shapes, as in the iOS room composition. No weather or time input.
-    Canvas(modifier.background(Brush.verticalGradient(listOf(KelinColor.backgroundCenter, KelinColor.backgroundEdge)))) {
-        fun roomShape(x: Float, y: Float, w: Float, h: Float, outlined: Boolean = false) {
-            drawRoundRect(
-                color = if (outlined) KelinColor.borderSubtle else KelinColor.surfaceSecondary.copy(alpha = 0.5f),
-                topLeft = Offset(size.width * x, size.height * y),
-                size = Size(size.width * w, size.height * h),
-                cornerRadius = CornerRadius(14.dp.toPx()),
-                style = if (outlined) Stroke(1.dp.toPx()) else Fill,
-            )
-        }
-        roomShape(0.06f, 0.65f, 0.88f, 0.17f)
-        when (state) {
-            SpiritStatus.HOME -> {
-                roomShape(0.08f, 0.18f, 0.25f, 0.31f, outlined = true)
-                roomShape(0.73f, 0.54f, 0.19f, 0.04f)
-            }
-            SpiritStatus.STUDY -> roomShape(0.14f, 0.56f, 0.2f, 0.08f, outlined = true)
-            SpiritStatus.AWAY -> roomShape(0.36f, 0.26f, 0.28f, 0.42f, outlined = true)
-            SpiritStatus.LOST -> Unit
         }
     }
 }
@@ -190,6 +193,23 @@ private fun RoomSpiritLayer(
     }
 
     var renderMode by remember(initialRenderMode) { mutableStateOf(initialRenderMode) }
+    val is3DReady = renderMode is RoomSpiritRenderMode.Model3D && (renderMode as RoomSpiritRenderMode.Model3D).isReady
+
+    // 2D breathing float animation (disabled while 3D is active)
+    val floatProgress = if (!is3DReady && !isInspectionMode) {
+        val transition = rememberInfiniteTransition(label = "spirit_float")
+        transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 2250),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "spirit_float_progress",
+        ).value
+    } else {
+        0f
+    }
 
     val hotspotModifier = if (onSpiritTap != null) {
         Modifier.clickable(
@@ -209,11 +229,14 @@ private fun RoomSpiritLayer(
             .testTag(RoomCanvasTags.STAGE_IMAGE),
         contentAlignment = Alignment.Center,
     ) {
+        val shadowScale = if (is3DReady) 1f else (1f - 0.18f * floatProgress)
+        val shadowAlpha = if (is3DReady) 0.45f else (0.40f - 0.18f * floatProgress)
         RoomSpiritGroundShadow(
+            alpha = shadowAlpha,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(bottom = KelinSpacing.small)
-                .width(fallbackImageSize * 0.56f)
+                .width(fallbackImageSize * 0.56f * shadowScale)
                 .height(22.dp),
         )
 
@@ -223,6 +246,7 @@ private fun RoomSpiritLayer(
                     RoomSpirit2DFallback(
                         title = title,
                         stageImageName = stageImageName,
+                        floatProgress = floatProgress,
                         modifier = Modifier.size(fallbackImageSize),
                     )
                 }
@@ -239,6 +263,7 @@ private fun RoomSpiritLayer(
                 RoomSpirit2DFallback(
                     title = title,
                     stageImageName = stageImageName,
+                    floatProgress = floatProgress,
                     modifier = Modifier
                         .size(fallbackImageSize)
                         .testTag(RoomCanvasTags.SPIRIT_2D_FALLBACK),
@@ -249,12 +274,15 @@ private fun RoomSpiritLayer(
 }
 
 @Composable
-private fun RoomSpiritGroundShadow(modifier: Modifier = Modifier) {
+private fun RoomSpiritGroundShadow(
+    alpha: Float,
+    modifier: Modifier = Modifier,
+) {
     Canvas(modifier) {
         drawOval(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    Color.Black.copy(alpha = 0.28f),
+                    Color.Black.copy(alpha = alpha),
                     Color.Transparent,
                 ),
                 center = Offset(size.width * 0.5f, size.height * 0.5f),
@@ -268,6 +296,7 @@ private fun RoomSpiritGroundShadow(modifier: Modifier = Modifier) {
 private fun RoomSpirit2DFallback(
     title: String,
     stageImageName: String,
+    floatProgress: Float,
     modifier: Modifier = Modifier,
 ) {
     val resources = LocalContext.current.resources
@@ -281,76 +310,47 @@ private fun RoomSpirit2DFallback(
             }
         }
     }
-    Box(modifier, contentAlignment = Alignment.Center) {
+    Box(
+        modifier = modifier
+            .offset(y = (-8f * floatProgress).dp)
+            .scale(1f + 0.02f * floatProgress),
+        contentAlignment = Alignment.Center,
+    ) {
+        // Soft purple core glow for whelp stage
+        if (stageImageName == "whelp_image") {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(KelinColor.accent.copy(alpha = 0.24f), Color.Transparent),
+                    ),
+                    radius = size.minDimension * 0.42f,
+                )
+            }
+        }
         if (drawable != null) {
             Image(
                 painter = painterResource(drawable),
                 contentDescription = "$title 的精灵形象",
-                modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(KelinRadius.large)),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(KelinRadius.large)),
             )
         } else {
             Text("精灵图像暂不可用", color = KelinColor.textSecondary, textAlign = TextAlign.Center)
         }
-    }
-}
-
-@Composable
-private fun RoomDockLayer(
-    title: String,
-    modifier: Modifier = Modifier,
-    onClick: (() -> Unit)?,
-) {
-    Button(
-        onClick = { onClick?.invoke() },
-        enabled = onClick != null,
-        modifier = modifier,
-        shape = RoundedCornerShape(KelinRadius.standard),
-        colors = ButtonDefaults.buttonColors(
-            containerColor = KelinColor.accentSurface,
-            contentColor = KelinColor.textPrimary,
-            disabledContainerColor = KelinColor.surfaceSecondary,
-            disabledContentColor = KelinColor.textSecondary,
-        ),
-    ) {
-        Text(if (onClick != null) title else "$title · 暂不可用", fontSize = KelinTypography.body.size)
-    }
-}
-
-@Composable
-private fun RoomOverlayLayer(
-    scene: RoomSceneModel,
-    fourPiece: RoomFourPiece?,
-    modifier: Modifier = Modifier,
-) {
-    val letter = if (fourPiece != null) fourPiece.letter else scene.letter
-    val emotion = fourPiece?.emotionLabel
-    Column(
-        modifier = modifier.padding(bottom = KelinSpacing.small),
-        verticalArrangement = Arrangement.spacedBy(KelinSpacing.xSmall),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        emotion?.takeIf { it.isNotBlank() }?.let {
-            Text(
-                text = it,
-                color = KelinColor.primaryTint,
-                fontSize = KelinTypography.label.size,
-                modifier = Modifier.testTag(RoomCanvasTags.EMOTION_LABEL)
-                    .background(KelinColor.accentSurface, RoundedCornerShape(KelinRadius.standard))
-                    .padding(horizontal = KelinSpacing.compact, vertical = KelinSpacing.xSmall),
-            )
-        }
-        if (letter != null) {
-            val shape = RoundedCornerShape(KelinRadius.small)
-            Text(
-                text = letter.displayTitle,
-                color = KelinColor.textPrimary,
-                fontSize = KelinTypography.secondary.size,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.testTag(RoomCanvasTags.LETTER)
-                    .background(KelinColor.surfacePrimary, shape)
-                    .border(1.dp, KelinColor.borderSubtle, shape)
-                    .padding(horizontal = KelinSpacing.standard, vertical = KelinSpacing.small),
-            )
+        // 3 floating light fragments matching iOS `SpiritFragments`
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            listOf(
+                Offset(0.22f, 0.26f),
+                Offset(0.78f, 0.20f),
+                Offset(0.74f, 0.68f),
+            ).forEach { pt ->
+                drawCircle(
+                    color = Color.White.copy(alpha = 0.42f),
+                    radius = 2.5.dp.toPx(),
+                    center = Offset(size.width * pt.x, size.height * pt.y),
+                )
+            }
         }
     }
 }

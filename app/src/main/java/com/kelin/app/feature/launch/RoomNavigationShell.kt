@@ -1,17 +1,21 @@
 package com.kelin.app.feature.launch
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -20,13 +24,20 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import com.kelin.app.data.wizard.WizardService
+import com.kelin.app.domain.model.BootstrapSnapshot
 import com.kelin.app.domain.model.RoomDockAction
 import com.kelin.app.domain.model.RoomHostUiState
+import com.kelin.app.domain.model.RoomUserIntent
+import com.kelin.app.domain.rules.RoomMoreMenuRules
 import com.kelin.app.domain.rules.RoomPresenceRules
+import com.kelin.app.domain.rules.V3GateSurface
+import com.kelin.app.domain.rules.V3SpiritGateRules
 import com.kelin.app.feature.ask.AskHostScreen
 import com.kelin.app.feature.ask.AskTabScope
 import com.kelin.app.feature.chat.ChatFeatureModel
@@ -35,13 +46,25 @@ import com.kelin.app.feature.craft.CraftBundle
 import com.kelin.app.feature.craft.CraftHostScreen
 import com.kelin.app.feature.memory.MemoryFeatureModel
 import com.kelin.app.feature.memory.MemoryScreen
+import com.kelin.app.feature.room.RoomDockChrome
+import com.kelin.app.feature.room.RoomDockView
+import com.kelin.app.feature.room.RoomHomeController
 import com.kelin.app.feature.room.RoomHostScreen
+import com.kelin.app.feature.room.RoomOwnSpiritScreen
+import com.kelin.app.feature.room.RoomSettingsDestinationScreen
+import com.kelin.app.feature.room.RoomSocialDestinationScreen
+import com.kelin.app.feature.room.V3SpiritRequiredView
 import com.kelin.app.feature.room.roomDockActionAvailable
 import com.kelin.app.feature.room.roomPrimaryAction
 import com.kelin.app.feature.spiritchat.SpiritChatHostScreen
 import com.kelin.app.feature.spiritchat.SpiritChatScope
 import com.kelin.app.feature.wizard.WizardHostScreen
+import com.kelin.app.feature.wizard.WizardHub
+import com.kelin.app.feature.wizard.WizardHubScreen
 import com.kelin.app.feature.wizard.WizardJournal
+import com.kelin.app.ui.theme.KelinColor
+import com.kelin.app.ui.theme.KelinSpacing
+import kotlinx.coroutines.launch
 import java.util.UUID
 
 @Composable
@@ -56,6 +79,8 @@ internal fun RoomNavigationShell(
     wizardJournalFactory: ((RoomNavigationOwner) -> WizardJournal)? = null,
     askFactory: ((RoomNavigationOwner) -> AskTabScope)? = null,
     spiritChatFactory: ((RoomNavigationOwner) -> SpiritChatScope)? = null,
+    snapshot: BootstrapSnapshot? = null,
+    roomHomeControllerFactory: ((RoomNavigationOwner) -> RoomHomeController)? = null,
 ) {
     val owner = room.navigationOwner(accountId)
     if (owner == null) {
@@ -66,7 +91,18 @@ internal fun RoomNavigationShell(
     // Drop the whole composition, including child page state, when the account or spirit changes.
     key(owner) {
         ScopedRoomNavigation(
-            owner, room.state, onRetry, chatFactory, memoryFactory, wizardFactory, craftFactory, wizardJournalFactory, askFactory, spiritChatFactory,
+            owner = owner,
+            roomState = room.state,
+            snapshot = snapshot,
+            onRetry = onRetry,
+            chatFactory = chatFactory,
+            memoryFactory = memoryFactory,
+            wizardFactory = wizardFactory,
+            craftFactory = craftFactory,
+            wizardJournalFactory = wizardJournalFactory,
+            askFactory = askFactory,
+            spiritChatFactory = spiritChatFactory,
+            roomHomeControllerFactory = roomHomeControllerFactory,
         )
     }
 }
@@ -75,6 +111,7 @@ internal fun RoomNavigationShell(
 private fun ScopedRoomNavigation(
     owner: RoomNavigationOwner,
     roomState: RoomHostUiState,
+    snapshot: BootstrapSnapshot?,
     onRetry: () -> Unit,
     chatFactory: ((RoomNavigationOwner) -> ChatFeatureModel)?,
     memoryFactory: ((RoomNavigationOwner) -> MemoryFeatureModel)?,
@@ -83,8 +120,11 @@ private fun ScopedRoomNavigation(
     wizardJournalFactory: ((RoomNavigationOwner) -> WizardJournal)?,
     askFactory: ((RoomNavigationOwner) -> AskTabScope)?,
     spiritChatFactory: ((RoomNavigationOwner) -> SpiritChatScope)?,
+    roomHomeControllerFactory: ((RoomNavigationOwner) -> RoomHomeController)?,
 ) {
     var navigation by remember { mutableStateOf(RoomNavigation(owner)) }
+    var showLostRecallDialog by remember { mutableStateOf(false) }
+
     val chat = remember(chatFactory) { chatFactory?.invoke(owner) }
     val memories = remember(memoryFactory) { memoryFactory?.invoke(owner) }
     val wizard = remember(wizardFactory) { wizardFactory?.invoke(owner) }
@@ -92,152 +132,362 @@ private fun ScopedRoomNavigation(
     val wizardJournal = remember(wizardJournalFactory) { wizardJournalFactory?.invoke(owner) }
     val ask = remember(askFactory) { askFactory?.invoke(owner) }
     val spiritChat = remember(spiritChatFactory) { spiritChatFactory?.invoke(owner) }
+    val roomController = remember(roomHomeControllerFactory) { roomHomeControllerFactory?.invoke(owner) }
     val scope = rememberCoroutineScope()
+
+    val isOffline = roomState is RoomHostUiState.Offline || (roomState is RoomHostUiState.Ready && roomState.scene.isOffline)
+    val primaryAction = roomPrimaryAction(roomState) ?: RoomDockAction.CHAT
+    val hasSpirit = snapshot?.let { V3SpiritGateRules.hasSpirit(it) } ?: true
+    val activeScene = when (roomState) {
+        is RoomHostUiState.Ready -> roomState.scene
+        is RoomHostUiState.Offline -> roomState.scene
+        is RoomHostUiState.Error -> roomState.retainedScene
+        else -> null
+    }
+    val overlayState by roomController?.state?.collectAsState()
+        ?: remember { mutableStateOf(com.kelin.app.feature.room.RoomHomeUiOverlayState()) }
+
+    // Clear V3 tab stacks immediately if spirit is lost from snapshot.
+    LaunchedEffect(hasSpirit) {
+        if (!hasSpirit) {
+            navigation = navigation.clearV3TabsOnSpiritLoss()
+        }
+    }
+
+    // Sync recall visibility and clear stale messages when presence/version updates.
+    LaunchedEffect(activeScene?.primaryState, snapshot?.spirit?.version) {
+        roomController?.syncWithSnapshot(activeScene?.primaryState)
+    }
+
+    // Refresh `/spirits/me` on enter and whenever returning to Room root from sub-routes.
+    val isAtRoomRoot = navigation.selected == RoomTab.ROOM && navigation.currentFor(RoomTab.ROOM) == null
+    LaunchedEffect(roomController, isAtRoomRoot, isOffline) {
+        if (isAtRoomRoot && !isOffline) {
+            roomController?.reloadOwnSpiritChrome(isOffline = false)
+        }
+    }
+
     BackHandler(enabled = navigation.canGoBack) { navigation = navigation.back() }
 
-    Scaffold(
-        bottomBar = {
-            NavigationBar {
-                RoomTab.entries.forEach { tab ->
-                    NavigationBarItem(
-                        selected = navigation.selected == tab,
-                        onClick = { navigation = navigation.select(tab) },
-                        icon = { Text(tab.marker, modifier = Modifier.clearAndSetSemantics {}) },
-                        label = { Text(tab.title) },
-                        modifier = Modifier.testTag("room_tab_${tab.name}"),
+    val handlePrimaryDockSlot: () -> Unit = {
+        if (navigation.selected != RoomTab.ROOM) {
+            navigation = navigation.select(RoomTab.ROOM)
+        } else {
+            when (primaryAction) {
+                RoomDockAction.HISTORY -> navigation = navigation.open(RoomRoute.Memories)
+                RoomDockAction.CHAT -> navigation = navigation.open(RoomRoute.Dock(RoomDockAction.CHAT))
+                RoomDockAction.SOCIAL -> navigation = navigation.open(RoomRoute.Social)
+                RoomDockAction.RECALL -> showLostRecallDialog = true
+            }
+        }
+    }
+
+    val moreMenuModel = remember(snapshot, overlayState) {
+        roomController?.moreMenuModel() ?: snapshot?.spirit?.let { spirit ->
+            RoomMoreMenuRules.make(spirit = spirit, latestMemories = snapshot.latestMemories)
+        }
+    }
+
+    // Keep-alive 4-tab container matching iOS `RootView.readyContent` ZStack.
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(KelinColor.backgroundBase)
+            .statusBarsPadding()
+            .navigationBarsPadding(),
+    ) {
+        // Tab 1: ROOM
+        KeepAliveTabLayer(visible = navigation.selected == RoomTab.ROOM) {
+            when (val route = navigation.currentFor(RoomTab.ROOM)) {
+                RoomRoute.Memories -> {
+                    if (memories != null) {
+                        MemoryScreen(
+                            memories,
+                            roomState,
+                            scope,
+                            onBack = { navigation = navigation.back() },
+                            onTalk = chat?.let { { navigation = navigation.open(RoomRoute.Dock(RoomDockAction.CHAT)) } },
+                            onReconnect = onRetry,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
+                        UnavailablePage("记忆", "记忆服务暂未接入。", Modifier.fillMaxSize(), "返回房间" to { navigation = navigation.back() })
+                    }
+                }
+                RoomRoute.Messages -> {
+                    if (spiritChat != null) {
+                        SpiritChatHostScreen(
+                            scope = spiritChat,
+                            isOffline = roomState !is RoomHostUiState.Ready,
+                            onBack = { navigation = navigation.back() },
+                            onSpiritMissing = onRetry,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
+                        UnavailablePage("消息", "精灵私聊服务暂未接入。", Modifier.fillMaxSize(), "返回房间" to { navigation = navigation.back() })
+                    }
+                }
+                RoomRoute.OwnSpirit -> RoomOwnSpiritScreen(
+                    model = moreMenuModel,
+                    onBack = { navigation = navigation.back() },
+                    modifier = Modifier.fillMaxSize(),
+                )
+                RoomRoute.Social -> RoomSocialDestinationScreen(
+                    onBack = { navigation = navigation.back() },
+                    modifier = Modifier.fillMaxSize(),
+                )
+                RoomRoute.Settings -> RoomSettingsDestinationScreen(
+                    onBack = { navigation = navigation.back() },
+                    modifier = Modifier.fillMaxSize(),
+                )
+                is RoomRoute.Dock -> {
+                    val available = roomDockActionAvailable(
+                        route.action,
+                        hasChat = chat != null,
+                        hasSocial = true,
+                        hasRecall = roomController != null,
                     )
+                    if (chat != null && available && (route.action == RoomDockAction.CHAT || route.action == RoomDockAction.HISTORY)) {
+                        RoomChatScreen(
+                            model = chat,
+                            historyOnly = route.action == RoomDockAction.HISTORY,
+                            roomState = roomState,
+                            scope = scope,
+                            onBack = { navigation = navigation.back() },
+                            onOpenHistory = { navigation = navigation.open(RoomRoute.Dock(RoomDockAction.HISTORY)) },
+                            onReconnect = onRetry,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
+                        UnavailablePage(
+                            title = RoomPresenceRules.dockActionTitle(route.action),
+                            message = "此功能尚未接入，暂不可用。",
+                            modifier = Modifier.fillMaxSize(),
+                            action = "返回房间" to { navigation = navigation.back() },
+                        )
+                    }
+                }
+                else -> RoomHostScreen(
+                    uiState = roomState,
+                    modifier = Modifier.fillMaxSize(),
+                    onRetry = onRetry,
+                    onPrimaryAction = { handlePrimaryDockSlot() },
+                    onSpiritTap = { navigation = navigation.open(RoomRoute.Dock(RoomDockAction.CHAT)) },
+                    onBookshelfTap = { navigation = navigation.open(RoomRoute.Memories) },
+                    onAwayRecallTap = {
+                        scope.launch { roomController?.submitFoodRecall(isOffline = isOffline) }
+                    },
+                    onAwaySocialTap = { navigation = navigation.open(RoomRoute.Social) },
+                    moreMenuModel = moreMenuModel,
+                    onOpenOwnSpirit = { navigation = navigation.open(RoomRoute.OwnSpirit) },
+                    onMoreMenuIntent = { intent ->
+                        when (intent) {
+                            RoomUserIntent.OpenMemory -> navigation = navigation.open(RoomRoute.Memories)
+                            RoomUserIntent.OpenMessages -> navigation = navigation.open(RoomRoute.Messages)
+                            RoomUserIntent.OpenSocial -> navigation = navigation.open(RoomRoute.Social)
+                            RoomUserIntent.OpenSettings -> navigation = navigation.open(RoomRoute.Settings)
+                            else -> Unit
+                        }
+                    },
+                    isRecalling = overlayState.isRecalling,
+                    recallHidden = overlayState.recallHidden,
+                    recallMessage = overlayState.recallMessage,
+                    snapshotVersion = snapshot?.snapshotVersion,
+                    showLostRecallDialog = showLostRecallDialog,
+                    onDismissLostRecallDialog = { showLostRecallDialog = false },
+                    onConfirmLostRecall = {
+                        scope.launch { roomController?.submitFoodRecall(isOffline = isOffline) }
+                    },
+                    dockContent = {
+                        RoomDockView(
+                            selectedTab = navigation.selected,
+                            primaryAction = primaryAction,
+                            chrome = RoomDockChrome.ELEVATED,
+                            onPrimarySlotClick = handlePrimaryDockSlot,
+                            onSelectTab = { tab -> navigation = navigation.select(tab) },
+                        )
+                    },
+                )
+            }
+        }
+
+        // Tab 2: CRAFT
+        KeepAliveTabLayer(visible = navigation.selected == RoomTab.CRAFT) {
+            TabWithBottomDock(
+                selectedTab = navigation.selected,
+                primaryAction = primaryAction,
+                onPrimarySlotClick = handlePrimaryDockSlot,
+                onSelectTab = { tab -> navigation = navigation.select(tab) },
+            ) {
+                when {
+                    !hasSpirit -> V3SpiritRequiredView(
+                        surface = V3GateSurface.CRAFT,
+                        onReturnToRoom = { navigation = navigation.select(RoomTab.ROOM) },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    craft == null -> UnavailablePage(
+                        "传艺暂不可用",
+                        "传艺服务尚未接入。",
+                        Modifier.fillMaxSize(),
+                        "返回房间" to { navigation = navigation.select(RoomTab.ROOM) },
+                    )
+                    else -> CraftHostScreen(bundle = craft, roomState = roomState, modifier = Modifier.fillMaxSize())
                 }
             }
-        },
-    ) { insets ->
-        val content = Modifier.padding(insets)
-        when (val route = navigation.current) {
-            RoomRoute.Memories -> {
-                if (memories != null) {
-                    MemoryScreen(
-                        memories, roomState, scope,
-                        onBack = { navigation = navigation.back() },
-                        onTalk = chat?.let { { navigation = navigation.open(RoomRoute.Dock(RoomDockAction.CHAT)) } },
-                        onReconnect = onRetry,
-                        modifier = content,
-                    )
-                } else {
-                    UnavailablePage("记忆", "记忆服务暂未接入。", content, "返回房间" to { navigation = navigation.back() })
-                }
-            }
-            is RoomRoute.Dock -> {
-                if (chat != null && roomDockActionAvailable(route.action, hasChat = true)) {
-                    RoomChatScreen(
-                        model = chat,
-                        historyOnly = route.action == RoomDockAction.HISTORY,
-                        roomState = roomState,
-                        scope = scope,
-                        onBack = { navigation = navigation.back() },
-                        onOpenHistory = { navigation = navigation.open(RoomRoute.Dock(RoomDockAction.HISTORY)) },
-                        onReconnect = onRetry,
-                        modifier = content,
-                    )
-                } else {
-                    UnavailablePage(
-                        title = RoomPresenceRules.dockActionTitle(route.action),
-                        message = "此功能尚未接入，暂不可用。",
-                        modifier = content,
-                        action = "返回房间" to { navigation = navigation.back() },
-                    )
-                }
-            }
-            is RoomRoute.ServiceStatus -> UnavailablePage(
-                title = "${route.tab.title}接入状态",
-                message = "服务尚未接入，当前无法读取或提交内容。",
-                modifier = content,
-                action = "返回${route.tab.title}" to { navigation = navigation.back() },
-            )
-            is RoomRoute.SpiritChat -> {
+        }
+
+        // Tab 3: ASK
+        KeepAliveTabLayer(visible = navigation.selected == RoomTab.ASK) {
+            val askRoute = navigation.currentFor(RoomTab.ASK)
+            if (askRoute is RoomRoute.SpiritChat) {
                 if (spiritChat != null) {
                     SpiritChatHostScreen(
                         scope = spiritChat,
                         isOffline = roomState !is RoomHostUiState.Ready,
-                        initialPeerSpiritId = route.peerSpiritId,
-                        initialPeerName = route.peerName,
+                        initialPeerSpiritId = askRoute.peerSpiritId,
+                        initialPeerName = askRoute.peerName,
                         onBack = { navigation = navigation.back() },
                         onSpiritMissing = onRetry,
-                        modifier = content,
+                        modifier = Modifier.fillMaxSize(),
                     )
                 } else {
                     UnavailablePage(
                         title = "精灵私聊暂不可用",
                         message = "精灵私聊服务尚未接入。",
-                        modifier = content,
+                        modifier = Modifier.fillMaxSize(),
                         action = "返回问艺" to { navigation = navigation.back() },
                     )
                 }
-            }
-            null -> when (val tab = navigation.selected) {
-                RoomTab.ROOM -> Column(content.fillMaxSize()) {
-                    val dockAvailable = roomPrimaryAction(roomState)?.let {
-                        roomDockActionAvailable(it, hasChat = chat != null)
-                    } == true
-                    if (memories != null) {
-                        TextButton(onClick = { navigation = navigation.open(RoomRoute.Memories) }) { Text("记忆") }
+            } else {
+                TabWithBottomDock(
+                    selectedTab = navigation.selected,
+                    primaryAction = primaryAction,
+                    onPrimarySlotClick = handlePrimaryDockSlot,
+                    onSelectTab = { tab -> navigation = navigation.select(tab) },
+                ) {
+                    when {
+                        !hasSpirit -> V3SpiritRequiredView(
+                            surface = V3GateSurface.ASK,
+                            onReturnToRoom = { navigation = navigation.select(RoomTab.ROOM) },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        ask == null -> UnavailablePage(
+                            "问艺暂不可用",
+                            "问艺服务尚未接入。",
+                            Modifier.fillMaxSize(),
+                            "返回房间" to { navigation = navigation.select(RoomTab.ROOM) },
+                        )
+                        roomState is RoomHostUiState.Ready && roomState.isRefreshing ->
+                            RoomHostScreen(RoomHostUiState.Loading, modifier = Modifier.fillMaxSize())
+                        else -> AskHostScreen(
+                            scope = ask,
+                            isOffline = roomState !is RoomHostUiState.Ready,
+                            onSpiritMissing = onRetry,
+                            onOpenSpiritChat = if (spiritChat != null) {
+                                { peerId, peerName ->
+                                    navigation = navigation.open(
+                                        RoomRoute.SpiritChat(peerSpiritId = peerId, peerName = peerName),
+                                    )
+                                }
+                            } else null,
+                            modifier = Modifier.fillMaxSize(),
+                        )
                     }
-                    RoomHostScreen(
-                        uiState = roomState,
-                        modifier = Modifier.weight(1f),
-                        onRetry = onRetry,
-                        onPrimaryAction = if (dockAvailable) {
-                            { action -> navigation = navigation.open(RoomRoute.Dock(action)) }
-                        } else null,
-                    )
                 }
-                RoomTab.CRAFT -> when {
-                    craft == null -> UnavailablePage(
-                        "传艺暂不可用", "传艺服务尚未接入。", content,
-                        "查看接入状态" to { navigation = navigation.open(RoomRoute.ServiceStatus(tab)) },
+            }
+        }
+
+        // Tab 4: WIZARD
+        KeepAliveTabLayer(visible = navigation.selected == RoomTab.WIZARD) {
+            TabWithBottomDock(
+                selectedTab = navigation.selected,
+                primaryAction = primaryAction,
+                onPrimarySlotClick = handlePrimaryDockSlot,
+                onSelectTab = { tab -> navigation = navigation.select(tab) },
+            ) {
+                when {
+                    !hasSpirit -> WizardHubScreen(
+                        canOpen = false,
+                        statusLine = WizardHub.NO_SPIRIT,
+                        onOpen = {},
+                        modifier = Modifier.fillMaxSize(),
                     )
-                    else -> CraftHostScreen(bundle = craft, roomState = roomState, modifier = content)
-                }
-                RoomTab.ASK -> when {
-                    ask == null -> UnavailablePage(
-                        "问艺暂不可用", "问艺服务尚未接入。", content,
-                        "查看接入状态" to { navigation = navigation.open(RoomRoute.ServiceStatus(tab)) },
-                    )
-                    roomState is RoomHostUiState.Ready && roomState.isRefreshing ->
-                        RoomHostScreen(RoomHostUiState.Loading, modifier = content)
-                    else -> AskHostScreen(
-                        scope = ask,
-                        isOffline = roomState !is RoomHostUiState.Ready,
-                        onSpiritMissing = onRetry,
-                        onOpenSpiritChat = if (spiritChat != null) {
-                            { peerId, peerName ->
-                                navigation = navigation.open(
-                                    RoomRoute.SpiritChat(peerSpiritId = peerId, peerName = peerName),
-                                )
-                            }
-                        } else null,
-                        modifier = content,
-                    )
-                }
-                RoomTab.WIZARD -> when {
                     wizard == null -> UnavailablePage(
-                        "巫师暂不可用", "巫师服务尚未接入。", content,
-                        "查看接入状态" to { navigation = navigation.open(RoomRoute.ServiceStatus(tab)) },
+                        "巫师暂不可用",
+                        "巫师服务尚未接入。",
+                        Modifier.fillMaxSize(),
+                        "返回房间" to { navigation = navigation.select(RoomTab.ROOM) },
                     )
                     roomState !is RoomHostUiState.Ready -> UnavailablePage(
-                        "巫师暂不可用", "重新连接后可继续。", content, "重新连接" to onRetry,
+                        "巫师暂不可用",
+                        "重新连接后可继续。",
+                        Modifier.fillMaxSize(),
+                        "重新连接" to onRetry,
                     )
-                    roomState.isRefreshing -> RoomHostScreen(RoomHostUiState.Loading, modifier = content)
+                    roomState.isRefreshing -> RoomHostScreen(RoomHostUiState.Loading, modifier = Modifier.fillMaxSize())
                     else -> WizardHostScreen(
-                        hasSpirit = true, service = wizard, onSpiritMissing = onRetry, modifier = content,
+                        hasSpirit = hasSpirit,
+                        service = wizard,
+                        onSpiritMissing = onRetry,
+                        modifier = Modifier.fillMaxSize(),
                         journal = wizardJournal,
                     )
                 }
-                else -> UnavailablePage(
-                    title = "${tab.title}暂不可用",
-                    message = "还没有接入服务。",
-                    modifier = content,
-                    action = "查看接入状态" to { navigation = navigation.open(RoomRoute.ServiceStatus(tab)) },
-                )
             }
+        }
+    }
+}
+
+@Composable
+private fun KeepAliveTabLayer(
+    visible: Boolean,
+    content: @Composable () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .zIndex(if (visible) 1f else 0f)
+            .alpha(if (visible) 1f else 0f)
+            .then(
+                if (!visible) {
+                    Modifier
+                        .clearAndSetSemantics {}
+                        .pointerInput(Unit) { /* Consume nothing; hidden behind zIndex 1 active tab. */ }
+                } else {
+                    Modifier
+                },
+            ),
+    ) {
+        content()
+    }
+}
+
+@Composable
+private fun TabWithBottomDock(
+    selectedTab: RoomTab,
+    primaryAction: RoomDockAction,
+    onPrimarySlotClick: () -> Unit,
+    onSelectTab: (RoomTab) -> Unit,
+    content: @Composable () -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxSize()) {
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            content()
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(KelinColor.backgroundBase)
+                .padding(horizontal = KelinSpacing.pageHorizontal)
+                .padding(top = KelinSpacing.small, bottom = KelinSpacing.standard),
+        ) {
+            RoomDockView(
+                selectedTab = selectedTab,
+                primaryAction = primaryAction,
+                chrome = RoomDockChrome.TAB_BAR,
+                onPrimarySlotClick = onPrimarySlotClick,
+                onSelectTab = onSelectTab,
+            )
         }
     }
 }
@@ -254,8 +504,8 @@ private fun UnavailablePage(
         verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(title, style = MaterialTheme.typography.titleLarge)
-        Text(message)
-        TextButton(onClick = action.second) { Text(action.first) }
+        Text(title, style = MaterialTheme.typography.titleLarge, color = KelinColor.textPrimary)
+        Text(message, color = KelinColor.textSecondary)
+        TextButton(onClick = action.second) { Text(action.first, color = KelinColor.accent) }
     }
 }

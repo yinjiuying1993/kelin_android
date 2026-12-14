@@ -13,6 +13,8 @@ sealed class RecallMutationError : Exception() {
     data object InvalidInput : RecallMutationError()
     data object NotAllowed : RecallMutationError()
     data object NotLost : RecallMutationError()
+    data object SpiritNotAway : RecallMutationError()
+    data object RateLimited : RecallMutationError()
     data object OfflineBlocked : RecallMutationError()
     data object Conflict : RecallMutationError()
     data object NetworkUnavailable : RecallMutationError()
