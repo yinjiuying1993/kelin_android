@@ -10,20 +10,47 @@ class VisitCardClientIdStore {
     fun clientId(
         cardId: UUID,
         accountUserId: UUID,
-    ): UUID {
-        val map = byAccount.getOrPut(accountUserId) { ConcurrentHashMap() }
-        return map.getOrPut(cardId.toString()) { UUID.randomUUID() }
-    }
+    ): UUID = clientIdForKey(cardId.toString(), accountUserId)
 
     fun forget(
         cardId: UUID,
         accountUserId: UUID,
     ) {
-        byAccount[accountUserId]?.remove(cardId.toString())
+        forgetKey(cardId.toString(), accountUserId)
     }
 
     fun peek(
         cardId: UUID,
         accountUserId: UUID,
-    ): UUID? = byAccount[accountUserId]?.get(cardId.toString())
+    ): UUID? = peekKey(cardId.toString(), accountUserId)
+
+    fun clientIdForKey(
+        key: String,
+        accountUserId: UUID,
+    ): UUID {
+        val map = byAccount.getOrPut(accountUserId) { ConcurrentHashMap() }
+        return map.getOrPut(key) { UUID.randomUUID() }
+    }
+
+    fun forgetKey(
+        key: String,
+        accountUserId: UUID,
+    ) {
+        byAccount[accountUserId]?.remove(key)
+    }
+
+    fun peekKey(
+        key: String,
+        accountUserId: UUID,
+    ): UUID? = byAccount[accountUserId]?.get(key)
+
+    companion object {
+        const val KEY_SAVE: String = "visit-card.save"
+        const val KEY_CLEAR: String = "visit-card.clear"
+
+        fun uploadKey(kind: String): String = "visit-card.upload.$kind"
+        fun replyKey(cardId: UUID): String = "visit-card.reply.${cardId.toString().lowercase()}"
+        fun readKey(cardId: UUID): String = "visit-card.read.${cardId.toString().lowercase()}"
+        fun postcardReadKey(postcardId: UUID): String = "postcard.read.${postcardId.toString().lowercase()}"
+    }
 }

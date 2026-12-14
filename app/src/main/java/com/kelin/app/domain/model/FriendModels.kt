@@ -1,5 +1,6 @@
 package com.kelin.app.domain.model
 
+import com.kelin.app.core.error.AppError
 import java.util.UUID
 
 /** Public visit face only: title, stage, public status, public marks. */
@@ -37,4 +38,5 @@ sealed class FriendMutationError : Exception() {
     data object Conflict : FriendMutationError()
     data object NetworkUnavailable : FriendMutationError()
     data object Unknown : FriendMutationError()
+    data class Service(val error: AppError) : FriendMutationError()
 }

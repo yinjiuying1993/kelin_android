@@ -12,6 +12,12 @@ import com.kelin.app.domain.model.VisitCardRow
 object VisitCardRules {
     const val TEXT_MAX: Int = 200
     const val TITLE_MAX: Int = 12
+    const val IMAGE_CAPTION_MAX: Int = 40
+    const val MAX_VOICE_SECONDS: Int = 30
+    const val MIN_VOICE_DURATION_SECONDS: Double = 0.3
+    const val MAX_MEDIA_BYTES: Int = 5 * 1_024 * 1_024
+    const val VOICE_MIME_TYPE: String = "audio/mp4"
+    const val IMAGE_MIME_TYPE: String = "image/jpeg"
     const val EMPTY_COPY: String = "门口还没有新的足迹"
 
     fun allowsReply(
@@ -30,6 +36,19 @@ object VisitCardRules {
             require(title.length <= TITLE_MAX) { "visit card reply title too long" }
         }
         return VisitCardReplyDraft(body = body, replyTitle = title)
+    }
+
+    fun isValidMediaSize(sizeBytes: Int): Boolean =
+        sizeBytes in 1..MAX_MEDIA_BYTES
+
+    fun clampVoiceSeconds(durationSeconds: Double, hasMedia: Boolean): Int? {
+        if (!hasMedia) return null
+        return kotlin.math.round(durationSeconds).toInt().coerceIn(1, MAX_VOICE_SECONDS)
+    }
+
+    fun formatVoiceClock(seconds: Int): String {
+        val safe = seconds.coerceAtLeast(0)
+        return "${safe / 60}:${"%02d".format(java.util.Locale.US, safe % 60)}"
     }
 
     fun letterText(row: VisitCardRow): String = row.body.orEmpty()
