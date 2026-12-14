@@ -49,6 +49,7 @@ fun RoomHostScreen(
     onRetry: (() -> Unit)? = null,
     onEmptyAction: (() -> Unit)? = null,
     onPrimaryAction: ((RoomDockAction) -> Unit)? = null,
+    onSpiritTap: (() -> Unit)? = null,
 ) {
     val primaryAction = roomPrimaryAction(uiState)
     Box(
@@ -72,6 +73,7 @@ fun RoomHostScreen(
                     showRefreshing = uiState.isRefreshing,
                     primaryAction = requireNotNull(primaryAction),
                     onPrimaryAction = onPrimaryAction,
+                    onSpiritTap = onSpiritTap,
                 )
                 is RoomHostUiState.Offline -> RoomReadyContent(
                     scene = uiState.scene,
@@ -82,6 +84,7 @@ fun RoomHostScreen(
                     onRetry = onRetry,
                     primaryAction = requireNotNull(primaryAction),
                     onPrimaryAction = onPrimaryAction,
+                    onSpiritTap = onSpiritTap,
                 )
                 is RoomHostUiState.Error -> {
                     if (uiState.retainedScene != null) {
@@ -93,7 +96,8 @@ fun RoomHostScreen(
                             actionCopy = uiState.copy,
                             onRetry = onRetry,
                             primaryAction = requireNotNull(primaryAction),
-                        onPrimaryAction = onPrimaryAction,
+                            onPrimaryAction = onPrimaryAction,
+                            onSpiritTap = onSpiritTap,
                         )
                     } else {
                         RoomMessageState(
@@ -190,6 +194,7 @@ private fun RoomReadyContent(
     onRetry: (() -> Unit)? = null,
     showRefreshing: Boolean = false,
     onPrimaryAction: ((RoomDockAction) -> Unit)? = null,
+    onSpiritTap: (() -> Unit)? = null,
 ) {
     Column(
         modifier = Modifier
@@ -249,6 +254,7 @@ private fun RoomReadyContent(
                 modifier = Modifier.fillMaxSize(),
                 primaryAction = primaryAction,
                 onPrimaryAction = onPrimaryAction?.let { action -> { action(primaryAction) } },
+                onSpiritTap = onSpiritTap,
             )
         }
 
