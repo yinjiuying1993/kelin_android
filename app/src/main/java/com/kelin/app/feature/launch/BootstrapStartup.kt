@@ -14,6 +14,7 @@ import com.kelin.app.data.chat.MessagesService
 import com.kelin.app.data.memory.MemoryClientIdStore
 import com.kelin.app.data.memory.MemoryService
 import com.kelin.app.data.network.KelinApiClient
+import com.kelin.app.data.v3.V3ClientIdStore
 import com.kelin.app.data.wizard.LiveWizardService
 import com.kelin.app.data.wizard.WizardPendingStore
 import com.kelin.app.data.wizard.WizardService
@@ -24,6 +25,7 @@ import com.kelin.app.domain.rules.RoomFourPieceBinding
 import com.kelin.app.domain.rules.RoomHostStateRules
 import com.kelin.app.domain.rules.RoomSceneRules
 import com.kelin.app.feature.chat.ChatFeatureModel
+import com.kelin.app.feature.craft.CraftBundle
 import com.kelin.app.feature.memory.MemoryFeatureModel
 import com.kelin.app.feature.wizard.WizardJournal
 import kotlinx.coroutines.CancellationException
@@ -44,6 +46,16 @@ internal class BootstrapStartup(private val session: BootstrapSession) {
     val snapshots get() = session.snapshots
 
     fun craft(owner: RoomNavigationOwner, client: KelinApiClient): CraftService = scoped(owner) { HttpCraftService(client, it) }
+
+    fun craftBundle(owner: RoomNavigationOwner, client: KelinApiClient): CraftBundle {
+        val reader = session.scopedSnapshot(owner.accountId, owner.spiritId)
+        return CraftBundle(
+            session = reader,
+            service = HttpCraftService(client) { reader.snapshot?.spirit != null },
+            clientIds = V3ClientIdStore(),
+            accountUserId = owner.accountId,
+        )
+    }
 
     fun ask(owner: RoomNavigationOwner, client: KelinApiClient): AskService = scoped(owner) { HttpAskService(client, it) }
 

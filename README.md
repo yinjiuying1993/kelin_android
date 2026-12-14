@@ -117,6 +117,7 @@
 - A5X-T33：写入成功后打开结果页。各段只显示自己的正文，空段是「这次没有写出来」。返回回到表单。本地占位服务会给出样例正文，仍不是真联网
 - A5X-T34：表单下方显示这一类的记录。摘要用服务端原文，日期只显示本地月日。空列表是「还没有记录」。点一条只读详情进结果页，不另写一次。从结果返回会再拉一次列表
 - A5X-T35：对照 iOS 接上 LiveWizardService 与 KelinApiClient。走 `/api/v1`，带 Bearer 和 X-Request-ID。写入 120 秒，列表和详情 15 秒。业务错误只看 error.code。启动页仍用本地占位服务，等有会话令牌再挂上去
+- A15-T02：传艺 Compose 页替换 `RoomTab.CRAFT` 占位；主页总蕴/列表/空态/错误重试、新增传艺、详情保存·公开私密·删除、自测、兑换只读资格。积分/阶位/可见性/兑付仍只合服务端事实；写操作保留 `client_id`
 
 ## 配置（A0-T02）
 
@@ -249,4 +250,6 @@ A5X-T32: .\gradlew.bat :app:assembleDebug :app:testDebugUnitTest --no-daemon →
 A5X-T33: .\gradlew.bat :app:assembleDebug :app:testDebugUnitTest --no-daemon → BUILD SUCCESSFUL, 退出码 0
 A5X-T34: .\gradlew.bat :app:assembleDebug :app:testDebugUnitTest --no-daemon → BUILD SUCCESSFUL, 退出码 0
 A5X-T35: .\gradlew.bat :app:assembleDebug :app:testDebugUnitTest --no-daemon → BUILD SUCCESSFUL, 退出码 0
+A15-T02: ./gradlew :app:assembleDebug :app:testDebugUnitTest --no-daemon → 本 Cloud VM 无 Android SDK（缺 sdk.dir / ANDROID_HOME），未能完成；已新增 CraftHomePresentationTest + TeachSkillFormModelTest
 ```
+

@@ -36,6 +36,7 @@ internal fun BootstrapStartupScreen(
     chat: RoomChatServices? = null,
     memories: MemoryService? = null,
     wizardClient: KelinApiClient? = null,
+    craftClient: KelinApiClient? = null,
     wizardPending: WizardPendingStore? = null,
 ) {
     val snapshot by startup.snapshots.collectAsState()
@@ -47,6 +48,9 @@ internal fun BootstrapStartupScreen(
     }
     val wizardFactory = remember(startup, wizardClient) {
         wizardClient?.let { client -> { owner: RoomNavigationOwner -> startup.wizard(owner, client) } }
+    }
+    val craftFactory = remember(startup, craftClient) {
+        craftClient?.let { client -> { owner: RoomNavigationOwner -> startup.craftBundle(owner, client) } }
     }
     val wizardJournalFactory = remember(startup, wizardPending) {
         wizardPending?.let { store -> { owner: RoomNavigationOwner -> startup.wizardJournal(owner, store) } }
@@ -86,6 +90,7 @@ internal fun BootstrapStartupScreen(
                 RoomNavigationShell(
                     accountId, projected, onRetry = { attempt += 1 }, chatFactory = chatFactory,
                     memoryFactory = memoryFactory, wizardFactory = wizardFactory,
+                    craftFactory = craftFactory,
                     wizardJournalFactory = wizardJournalFactory,
                 )
             }
