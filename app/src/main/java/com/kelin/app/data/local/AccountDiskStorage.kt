@@ -11,6 +11,8 @@ import com.kelin.app.domain.model.BootstrapSnapshot
 import com.kelin.app.domain.model.ChatMessage
 import com.kelin.app.domain.model.ChatMessageStatus
 import com.kelin.app.domain.model.WizardKind
+import com.kelin.app.feature.launch.PendingHatch
+import com.kelin.app.feature.launch.PendingHatchStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -103,6 +105,17 @@ internal class AccountDiskStorage(directory: File) {
         }
     }
 
+    val pendingHatch: PendingHatchStore = object : PendingHatchStore {
+        override suspend fun read(accountId: UUID): PendingHatch? =
+            onDisk { this@AccountDiskStorage.read(accountId).pendingHatch }
+
+        override suspend fun save(accountId: UUID, pending: PendingHatch) =
+            update(accountId) { it.copy(pendingHatch = pending) }
+
+        override suspend fun clear(accountId: UUID) =
+            update(accountId) { it.copy(pendingHatch = null) }
+    }
+
     suspend fun clearAccount(accountId: UUID) = onDisk {
         // Remove an interrupted write too; an abandoned temporary file is never read.
         Files.deleteIfExists(temporary(accountId))
@@ -165,6 +178,7 @@ internal class AccountDiskStorage(directory: File) {
         val messages: List<ChatMessage> = emptyList(),
         val pending: List<PendingOperation> = emptyList(),
         val wizardPending: List<WizardPendingRequest> = emptyList(),
+        val pendingHatch: PendingHatch? = null,
     )
 
     private companion object {

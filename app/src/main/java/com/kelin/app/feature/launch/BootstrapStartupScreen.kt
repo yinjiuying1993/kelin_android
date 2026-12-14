@@ -1,12 +1,5 @@
 package com.kelin.app.feature.launch
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -17,6 +10,13 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -24,13 +24,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.kelin.app.core.error.AppError
-import com.kelin.app.core.error.ErrorCopy
 import com.kelin.app.data.memory.MemoryService
 import com.kelin.app.data.network.KelinApiClient
 import com.kelin.app.data.recall.RecallClientIdStore
 import com.kelin.app.data.wizard.WizardPendingStore
-import com.kelin.app.domain.model.RoomHostUiState
-import com.kelin.app.feature.room.RoomHostScreen
 import java.util.UUID
 
 @Composable
@@ -138,9 +135,15 @@ internal fun BootstrapStartupScreen(
     }
 
     when (val state = destination) {
-        BootstrapDestination.Loading -> RoomHostScreen(RoomHostUiState.Loading)
+        BootstrapDestination.Loading -> LaunchGateScreen(
+            phase = LaunchGatePhase.Loading,
+            onRetry = {},
+        )
         BootstrapDestination.NeedsHatch -> if (hatch == null) {
-            StartupMessage(title = "还没有精灵", message = "孵化入口尚未接入。", action = null)
+            LaunchGateScreen(
+                phase = LaunchGatePhase.RecoverableError(AppError.Unknown("")),
+                onRetry = { attempt += 1 },
+            )
         } else {
             key(startup, hatch, accountId) {
                 HatchScreen(
@@ -179,10 +182,10 @@ internal fun BootstrapStartupScreen(
                 )
             }
         }
-        is BootstrapDestination.Retry -> {
-            val copy = ErrorCopy.app(state.error)
-            StartupMessage(copy.title, copy.message, (copy.recoveryActionTitle ?: "再试一次") to { attempt += 1 })
-        }
+        is BootstrapDestination.Retry -> LaunchGateScreen(
+            phase = LaunchGatePhase.RecoverableError(state.error),
+            onRetry = { attempt += 1 },
+        )
     }
 }
 
