@@ -38,6 +38,8 @@ import com.kelin.app.feature.memory.MemoryScreen
 import com.kelin.app.feature.room.RoomHostScreen
 import com.kelin.app.feature.room.roomDockActionAvailable
 import com.kelin.app.feature.room.roomPrimaryAction
+import com.kelin.app.feature.spiritchat.SpiritChatHostScreen
+import com.kelin.app.feature.spiritchat.SpiritChatScope
 import com.kelin.app.feature.wizard.WizardHostScreen
 import com.kelin.app.feature.wizard.WizardJournal
 import java.util.UUID
@@ -53,6 +55,7 @@ internal fun RoomNavigationShell(
     craftFactory: ((RoomNavigationOwner) -> CraftBundle)? = null,
     wizardJournalFactory: ((RoomNavigationOwner) -> WizardJournal)? = null,
     askFactory: ((RoomNavigationOwner) -> AskTabScope)? = null,
+    spiritChatFactory: ((RoomNavigationOwner) -> SpiritChatScope)? = null,
 ) {
     val owner = room.navigationOwner(accountId)
     if (owner == null) {
@@ -63,7 +66,7 @@ internal fun RoomNavigationShell(
     // Drop the whole composition, including child page state, when the account or spirit changes.
     key(owner) {
         ScopedRoomNavigation(
-            owner, room.state, onRetry, chatFactory, memoryFactory, wizardFactory, craftFactory, wizardJournalFactory, askFactory,
+            owner, room.state, onRetry, chatFactory, memoryFactory, wizardFactory, craftFactory, wizardJournalFactory, askFactory, spiritChatFactory,
         )
     }
 }
@@ -79,6 +82,7 @@ private fun ScopedRoomNavigation(
     craftFactory: ((RoomNavigationOwner) -> CraftBundle)?,
     wizardJournalFactory: ((RoomNavigationOwner) -> WizardJournal)?,
     askFactory: ((RoomNavigationOwner) -> AskTabScope)?,
+    spiritChatFactory: ((RoomNavigationOwner) -> SpiritChatScope)?,
 ) {
     var navigation by remember { mutableStateOf(RoomNavigation(owner)) }
     val chat = remember(chatFactory) { chatFactory?.invoke(owner) }
@@ -87,6 +91,7 @@ private fun ScopedRoomNavigation(
     val craft = remember(craftFactory) { craftFactory?.invoke(owner) }
     val wizardJournal = remember(wizardJournalFactory) { wizardJournalFactory?.invoke(owner) }
     val ask = remember(askFactory) { askFactory?.invoke(owner) }
+    val spiritChat = remember(spiritChatFactory) { spiritChatFactory?.invoke(owner) }
     val scope = rememberCoroutineScope()
     BackHandler(enabled = navigation.canGoBack) { navigation = navigation.back() }
 
@@ -147,6 +152,26 @@ private fun ScopedRoomNavigation(
                 modifier = content,
                 action = "返回${route.tab.title}" to { navigation = navigation.back() },
             )
+            is RoomRoute.SpiritChat -> {
+                if (spiritChat != null) {
+                    SpiritChatHostScreen(
+                        scope = spiritChat,
+                        isOffline = roomState !is RoomHostUiState.Ready,
+                        initialPeerSpiritId = route.peerSpiritId,
+                        initialPeerName = route.peerName,
+                        onBack = { navigation = navigation.back() },
+                        onSpiritMissing = onRetry,
+                        modifier = content,
+                    )
+                } else {
+                    UnavailablePage(
+                        title = "精灵私聊暂不可用",
+                        message = "精灵私聊服务尚未接入。",
+                        modifier = content,
+                        action = "返回问艺" to { navigation = navigation.back() },
+                    )
+                }
+            }
             null -> when (val tab = navigation.selected) {
                 RoomTab.ROOM -> Column(content.fillMaxSize()) {
                     val dockAvailable = roomPrimaryAction(roomState)?.let {
@@ -182,6 +207,13 @@ private fun ScopedRoomNavigation(
                         scope = ask,
                         isOffline = roomState !is RoomHostUiState.Ready,
                         onSpiritMissing = onRetry,
+                        onOpenSpiritChat = if (spiritChat != null) {
+                            { peerId, peerName ->
+                                navigation = navigation.open(
+                                    RoomRoute.SpiritChat(peerSpiritId = peerId, peerName = peerName),
+                                )
+                            }
+                        } else null,
                         modifier = content,
                     )
                 }

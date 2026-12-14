@@ -75,6 +75,13 @@ class KelinApiClient(
     internal suspend fun <T> deleteWithMetadata(path: String, jsonBody: String?, serializer: KSerializer<T>, timeoutSeconds: Long): ApiResponse<T> =
         exchange(method = "DELETE", path = path, body = jsonBody, serializer = serializer, timeoutSeconds = timeoutSeconds)
 
+    internal fun spiritChatStreamTransport(): com.kelin.app.data.spiritchat.SpiritChatStreamTransport =
+        com.kelin.app.data.spiritchat.SpiritChatStreamTransport(
+            baseUrl = baseUrl,
+            accessToken = accessToken,
+            http = http,
+        )
+
     private suspend fun <T> exchange(
         method: String,
         path: String,
