@@ -129,8 +129,8 @@ data class PublicSkillDto(
 data class AskSpiritPublicProfileDto(
     val id: String,
     val name: String,
-    @SerialName("display_name") val displayName: String,
-    @SerialName("avatar_url") val avatarUrl: String,
+    @SerialName("display_name") val displayName: String? = null,
+    @SerialName("avatar_url") val avatarUrl: String? = null,
     @SerialName("help_count") val helpCount: Int,
     val skills: List<PublicSkillDto>,
 )
