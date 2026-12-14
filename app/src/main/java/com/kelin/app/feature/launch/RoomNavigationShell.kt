@@ -29,6 +29,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import com.kelin.app.data.ownspirit.OwnSpiritService
 import com.kelin.app.data.wizard.WizardService
 import com.kelin.app.domain.model.BootstrapSnapshot
 import com.kelin.app.domain.model.RoomDockAction
@@ -46,11 +47,12 @@ import com.kelin.app.feature.craft.CraftBundle
 import com.kelin.app.feature.craft.CraftHostScreen
 import com.kelin.app.feature.memory.MemoryFeatureModel
 import com.kelin.app.feature.memory.MemoryScreen
+import com.kelin.app.feature.ownspirit.OwnSpiritController
+import com.kelin.app.feature.ownspirit.OwnSpiritScreen
 import com.kelin.app.feature.room.RoomDockChrome
 import com.kelin.app.feature.room.RoomDockView
 import com.kelin.app.feature.room.RoomHomeController
 import com.kelin.app.feature.room.RoomHostScreen
-import com.kelin.app.feature.room.RoomOwnSpiritScreen
 import com.kelin.app.feature.room.V3SpiritRequiredView
 import com.kelin.app.feature.room.roomDockActionAvailable
 import com.kelin.app.feature.room.roomPrimaryAction
@@ -85,6 +87,7 @@ internal fun RoomNavigationShell(
     roomHomeControllerFactory: ((RoomNavigationOwner) -> RoomHomeController)? = null,
     footprintsControllerFactory: ((RoomNavigationOwner) -> FootprintsController)? = null,
     settingsControllerFactory: ((RoomNavigationOwner) -> SettingsController)? = null,
+    ownSpiritServiceFactory: ((RoomNavigationOwner) -> OwnSpiritService)? = null,
 ) {
     val owner = room.navigationOwner(accountId)
     if (owner == null) {
@@ -109,6 +112,7 @@ internal fun RoomNavigationShell(
             roomHomeControllerFactory = roomHomeControllerFactory,
             footprintsControllerFactory = footprintsControllerFactory,
             settingsControllerFactory = settingsControllerFactory,
+            ownSpiritServiceFactory = ownSpiritServiceFactory,
         )
     }
 }
@@ -129,6 +133,7 @@ private fun ScopedRoomNavigation(
     roomHomeControllerFactory: ((RoomNavigationOwner) -> RoomHomeController)?,
     footprintsControllerFactory: ((RoomNavigationOwner) -> FootprintsController)?,
     settingsControllerFactory: ((RoomNavigationOwner) -> SettingsController)?,
+    ownSpiritServiceFactory: ((RoomNavigationOwner) -> OwnSpiritService)?,
 ) {
     var navigation by remember { mutableStateOf(RoomNavigation(owner)) }
     var showLostRecallDialog by remember { mutableStateOf(false) }
@@ -143,6 +148,7 @@ private fun ScopedRoomNavigation(
     val roomController = remember(roomHomeControllerFactory) { roomHomeControllerFactory?.invoke(owner) }
     val footprintsController = remember(footprintsControllerFactory) { footprintsControllerFactory?.invoke(owner) }
     val settingsController = remember(settingsControllerFactory) { settingsControllerFactory?.invoke(owner) }
+    val ownSpiritService = remember(ownSpiritServiceFactory) { ownSpiritServiceFactory?.invoke(owner) }
     val scope = rememberCoroutineScope()
 
     val isOffline = roomState is RoomHostUiState.Offline || (roomState is RoomHostUiState.Ready && roomState.scene.isOffline)
@@ -237,11 +243,31 @@ private fun ScopedRoomNavigation(
                         UnavailablePage("消息", "精灵私聊服务暂未接入。", Modifier.fillMaxSize(), "返回房间" to { navigation = navigation.back() })
                     }
                 }
-                RoomRoute.OwnSpirit -> RoomOwnSpiritScreen(
-                    model = moreMenuModel,
-                    onBack = { navigation = navigation.back() },
-                    modifier = Modifier.fillMaxSize(),
-                )
+                RoomRoute.OwnSpirit -> {
+                    val spirit = snapshot?.spirit
+                    if (spirit != null) {
+                        val ownSpiritController = remember(spirit.id, ownSpiritService) {
+                            OwnSpiritController(
+                                initialSpirit = spirit,
+                                service = ownSpiritService,
+                                onProfileSaved = { profile ->
+                                    roomController?.applyOwnSpiritProfile(
+                                        displayName = profile.displayName,
+                                        avatarUrl = profile.avatarUrl,
+                                    )
+                                },
+                            )
+                        }
+                        OwnSpiritScreen(
+                            controller = ownSpiritController,
+                            isOffline = isOffline,
+                            onBack = { navigation = navigation.back() },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
+                        UnavailablePage("精灵", "还没有精灵住进房间。", Modifier.fillMaxSize(), "返回房间" to { navigation = navigation.back() })
+                    }
+                }
                 RoomRoute.Social -> {
                     if (footprintsController != null) {
                         FootprintsScreen(

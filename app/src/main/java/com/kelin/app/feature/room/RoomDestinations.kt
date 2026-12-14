@@ -6,7 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,15 +19,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.kelin.app.domain.model.RoomMoreMenuModel
 import com.kelin.app.domain.rules.V3GateSurface
 import com.kelin.app.ui.theme.KelinColor
 import com.kelin.app.ui.theme.KelinConstrainedContentWidth
@@ -140,110 +136,6 @@ internal fun V3SpiritRequiredView(
                         )
                     }
                 }
-            }
-        }
-    }
-}
-
-/** Temporary Own Spirit destination displaying live snapshot + `/spirits/me` facts. */
-@Composable
-internal fun RoomOwnSpiritScreen(
-    model: RoomMoreMenuModel?,
-    onBack: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    RoomSubDestinationScaffold(
-        title = "我的精灵",
-        onBack = onBack,
-        modifier = modifier,
-    ) {
-        if (model == null) {
-            Text(
-                text = "还没有精灵住进房间。",
-                color = KelinColor.textSecondary,
-                fontSize = KelinTypography.body.size,
-            )
-        } else {
-            val shape = RoundedCornerShape(KelinRadius.standard)
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(shape)
-                    .background(KelinColor.surfacePrimary)
-                    .border(1.dp, KelinColor.borderSubtle, shape)
-                    .padding(KelinSpacing.standard),
-                verticalArrangement = Arrangement.spacedBy(KelinSpacing.small),
-            ) {
-                Text(
-                    text = model.spiritName,
-                    color = KelinColor.textPrimary,
-                    fontSize = KelinTypography.pageTitle.size,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    text = "${model.stageTitle} · ${model.companionDayText}",
-                    color = KelinColor.accent,
-                    fontSize = KelinTypography.secondary.size,
-                )
-                Text(
-                    text = "灵体邀请码：${model.inviteCode}",
-                    color = KelinColor.textSecondary,
-                    fontSize = KelinTypography.secondary.size,
-                    fontFamily = FontFamily.Monospace,
-                )
-            }
-            Spacer(modifier = Modifier.height(KelinSpacing.standard))
-            Text(
-                text = "精灵主页完整编辑功能仍在移植中，当前展示来自在线快照与 /spirits/me 的实时信息。",
-                color = KelinColor.textSecondary,
-                fontSize = KelinTypography.secondary.size,
-            )
-        }
-    }
-}
-
-@Composable
-private fun RoomSubDestinationScaffold(
-    title: String,
-    onBack: () -> Unit,
-    modifier: Modifier = Modifier,
-    content: @Composable () -> Unit,
-) {
-    KelinScreenBackground(modifier = modifier) {
-        KelinConstrainedContentWidth {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = KelinSpacing.pageHorizontal, vertical = KelinSpacing.small),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = KelinSize.pageHeaderHeight),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(KelinSpacing.compact),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .heightIn(min = KelinSize.minimumTouchTarget)
-                            .clip(RoundedCornerShape(KelinRadius.small))
-                            .background(KelinColor.surfaceSecondary.copy(alpha = 0.7f))
-                            .border(1.dp, Color.White.copy(alpha = 0.06f), RoundedCornerShape(KelinRadius.small))
-                            .clickable(role = Role.Button, onClick = onBack)
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text("返回", color = KelinColor.textPrimary, fontSize = KelinTypography.secondary.size)
-                    }
-                    Text(
-                        text = title,
-                        color = KelinColor.textPrimary,
-                        fontSize = KelinTypography.pageTitle.size,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
-                Spacer(modifier = Modifier.height(KelinSpacing.standard))
-                content()
             }
         }
     }

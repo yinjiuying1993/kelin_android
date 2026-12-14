@@ -26,7 +26,9 @@ internal class HttpRoomSpiritProfileService(
             serializer = JsonObject.serializer(),
             timeoutSeconds = PROFILE_TIMEOUT_SECONDS,
         )
-        val displayName = payload.trimmedString("display_name") ?: payload.trimmedString("name")
+        val displayName = payload.trimmedString("display_name")
+            ?: payload.trimmedString("nickname")
+            ?: payload.trimmedString("name")
         val avatarUrl = payload.trimmedString("avatar_url")
         return OwnSpiritProfile(displayName = displayName, avatarUrl = avatarUrl)
     }
