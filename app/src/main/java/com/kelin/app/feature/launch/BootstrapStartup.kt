@@ -19,6 +19,7 @@ import com.kelin.app.data.recall.RecallClientIdStore
 import com.kelin.app.data.recall.RecallService
 import com.kelin.app.data.room.HttpRoomSpiritProfileService
 import com.kelin.app.data.room.RoomSpiritProfileService
+import com.kelin.app.data.settings.HttpSettingsService
 import com.kelin.app.data.social.HttpFriendService
 import com.kelin.app.data.social.HttpVisitCardService
 import com.kelin.app.data.spiritchat.HttpSpiritChatService
@@ -40,6 +41,7 @@ import com.kelin.app.feature.chat.ChatFeatureModel
 import com.kelin.app.feature.craft.CraftBundle
 import com.kelin.app.feature.memory.MemoryFeatureModel
 import com.kelin.app.feature.room.RoomHomeController
+import com.kelin.app.feature.settings.SettingsController
 import com.kelin.app.feature.social.FootprintsController
 import com.kelin.app.feature.spiritchat.SpiritChatScope
 import com.kelin.app.feature.wizard.WizardJournal
@@ -160,6 +162,21 @@ internal class BootstrapStartup(private val session: BootstrapSession) {
             friendService = friends,
             friendDeleteService = friends,
             accountUserId = owner.accountId,
+        )
+    }
+
+    fun settingsController(
+        owner: RoomNavigationOwner,
+        client: KelinApiClient,
+        onBootstrapRefresh: () -> Unit,
+    ): SettingsController {
+        val reader = session.scopedSnapshot(owner.accountId, owner.spiritId)
+        val isCurrent = { reader.snapshot?.spirit != null }
+        return SettingsController(
+            session = reader,
+            settingsService = HttpSettingsService(client, isCurrent),
+            friendService = HttpFriendService(client, isCurrent),
+            onBootstrapRefresh = onBootstrapRefresh,
         )
     }
 

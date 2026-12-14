@@ -202,25 +202,6 @@ internal fun RoomOwnSpiritScreen(
     }
 }
 
-/** Temporary Settings destination until full Settings screen is ported. */
-@Composable
-internal fun RoomSettingsDestinationScreen(
-    onBack: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    RoomSubDestinationScaffold(
-        title = "设置",
-        onBack = onBack,
-        modifier = modifier,
-    ) {
-        Text(
-            text = "播报与数据管理设置页尚未完成 1:1 页面移植。",
-            color = KelinColor.textSecondary,
-            fontSize = KelinTypography.body.size,
-        )
-    }
-}
-
 @Composable
 private fun RoomSubDestinationScaffold(
     title: String,
