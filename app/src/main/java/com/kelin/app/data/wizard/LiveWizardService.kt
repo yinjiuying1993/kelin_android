@@ -42,7 +42,7 @@ class LiveWizardService(
             timeoutSeconds = WizardTimeouts.WRITE_SECONDS,
         )
         WizardDecode.peach(dto)
-        WizardMapper.peach(dto)
+        WizardMapper.peach(dto, dto.createdAt)
     }
 
     override suspend fun submitZiwei(body: WizardBirthRequestDto): WizardZiweiReading = submitZiwei(encode(body))

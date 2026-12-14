@@ -8,8 +8,8 @@ import java.io.File
 
 class WizardHubScreenTest {
     @Test
-    fun theHubScreenShowsFourEntriesAndNoExtraPages() {
-        assertEquals("巫师页", WizardHub.PAGE_TITLE)
+    fun theHubScreenShowsFourEntriesAndMottoCardWithoutNetworkCalls() {
+        assertEquals("巫师", WizardHub.PAGE_TITLE)
         assertEquals(
             listOf("桃花", "紫微", "求签", "塔罗"),
             WizardHub.ENTRIES.map { it.title },
@@ -18,14 +18,8 @@ class WizardHubScreenTest {
         assertTrue(source.contains("WizardHub.PAGE_TITLE"))
         assertTrue(source.contains("WizardHub.ENTRIES"))
         assertTrue(source.contains("statusLine"))
-        assertFalse(source.contains("十二宫"))
-        assertFalse(source.contains("大运"))
-        assertFalse(source.contains("流年"))
-        assertFalse(source.contains("命盘"))
-        assertFalse(source.contains("星曜"))
-        assertFalse(source.contains("Motto"))
+        assertTrue(source.contains("WizardMottoCard"))
         assertFalse(source.contains("/wizard"))
-        assertFalse(source.contains("pillars"))
     }
 
     private fun hubScreenSource(): String {

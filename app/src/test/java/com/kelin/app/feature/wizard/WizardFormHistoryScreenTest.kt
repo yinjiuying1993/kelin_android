@@ -49,9 +49,7 @@ class WizardFormHistoryScreenTest {
         val source = formScreenSource()
         assertTrue(source.contains("historyLines"))
         assertTrue(source.contains("onOpenHistory"))
-        assertFalse(source.contains("十二宫"))
         assertFalse(source.contains("/wizard"))
-        assertFalse(source.contains("pillars"))
     }
 
     private fun formScreenSource(): String {

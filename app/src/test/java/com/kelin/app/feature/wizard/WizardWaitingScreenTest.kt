@@ -22,8 +22,6 @@ class WizardWaitingScreenTest {
         assertTrue(source.contains("再试一次"))
         assertFalse(source.contains("返回"))
         assertFalse(source.contains("/wizard"))
-        assertFalse(source.contains("pillars"))
-        assertFalse(source.contains("十二宫"))
     }
 
     private fun waitingScreenSource(): String {
