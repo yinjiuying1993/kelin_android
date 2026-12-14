@@ -9,8 +9,12 @@ import com.kelin.app.data.ask.HttpAskService
 import com.kelin.app.data.chat.ChatHistoryCache
 import com.kelin.app.data.craft.CraftService
 import com.kelin.app.data.craft.HttpCraftService
+import com.kelin.app.data.audio.AudioSessionCoordinator
+import com.kelin.app.data.audio.TtsAudioPlayer
+import com.kelin.app.data.audio.VoiceRecorderEngine
 import com.kelin.app.data.chat.ChatService
 import com.kelin.app.data.chat.MessagesService
+import com.kelin.app.data.chat.SpeechService
 import com.kelin.app.data.memory.MemoryClientIdStore
 import com.kelin.app.data.memory.MemoryService
 import com.kelin.app.data.network.KelinApiClient
@@ -59,7 +63,14 @@ internal sealed interface BootstrapDestination {
     data class Retry(val error: AppError) : BootstrapDestination
 }
 
-internal data class RoomChatServices(val chat: ChatService, val messages: MessagesService, val cache: ChatHistoryCache)
+internal data class RoomChatServices(
+    val chat: ChatService,
+    val messages: MessagesService,
+    val cache: ChatHistoryCache,
+    val speech: SpeechService? = null,
+    val recorderFactory: ((onInterrupt: () -> Unit) -> VoiceRecorderEngine)? = null,
+    val ttsPlayerFactory: ((onInterrupt: () -> Unit) -> TtsAudioPlayer)? = null,
+)
 
 internal class BootstrapStartup(private val session: BootstrapSession) {
     val snapshots get() = session.snapshots
@@ -199,6 +210,7 @@ internal class BootstrapStartup(private val session: BootstrapSession) {
 
     fun chat(owner: RoomNavigationOwner, services: RoomChatServices): ChatFeatureModel {
         val reader = session.scopedSnapshot(owner.accountId, owner.spiritId)
+        val audio = AudioSessionCoordinator()
         return ChatFeatureModel(
             session = reader,
             patchApplier = session.scopedPatchApplier(owner.accountId, owner.spiritId),
@@ -206,11 +218,15 @@ internal class BootstrapStartup(private val session: BootstrapSession) {
             messagesService = services.messages,
             historyCache = services.cache,
             accountUserId = owner.accountId,
+            audio = audio,
             makeContext = {
                 val local = ZonedDateTime.now()
                 ChatContext(local.zone.id, local.hour, "unknown")
             },
             now = { Instant.now().toString() },
+            speechService = services.speech,
+            recorder = services.recorderFactory?.invoke { audio.interrupt() },
+            ttsPlayer = services.ttsPlayerFactory?.invoke { audio.interrupt() },
         )
     }
 

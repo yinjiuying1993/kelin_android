@@ -45,10 +45,13 @@ data class ChatMessage(
     val createdAt: String,
     /** Frozen wire context for queued user messages; not supplied by the history endpoint. */
     val outboundContext: ChatContext? = null,
+    val speechDurationMs: Int? = null,
 ) {
     fun withStatus(status: ChatMessageStatus): ChatMessage = copy(status = status)
 
     fun withCreatedAt(createdAt: String): ChatMessage = copy(createdAt = createdAt)
+
+    fun withSpeechDurationMs(durationMs: Int?): ChatMessage = copy(speechDurationMs = durationMs)
 }
 
 /** Session-only overlay. Must never be written into memory list (A7-T05). */
@@ -83,6 +86,7 @@ data class ChatTurnResource(
     val shouldExtract: Boolean,
     val usage: ChatUsage,
     val generationSource: String?,
+    val speechAudio: ChatInlineSpeechAudio? = null,
 )
 
 data class ChatTurnResult(

@@ -6,6 +6,8 @@ import com.kelin.app.data.network.dto.MutationResourceDto
 import com.kelin.app.data.network.dto.MutationResultDto
 import com.kelin.app.data.network.dto.PactMutationResultDto
 import com.kelin.app.data.network.dto.SessionPatchDto
+import com.kelin.app.data.network.dto.SynthesizeMutationResultDto
+import com.kelin.app.data.network.dto.TranscribeMutationResultDto
 import com.kelin.app.domain.model.MutationEvent
 import com.kelin.app.domain.model.MutationResource
 import com.kelin.app.domain.model.SessionPatch
@@ -46,6 +48,34 @@ object SessionPatchMapper {
 
     fun toDomain(
         result: ChatMutationResultDto,
+        serverTime: String? = null,
+    ): SessionPatch {
+        requireNullPlaceholder(result.patch.report, "report")
+        requireNullPlaceholder(result.patch.social, "social")
+        val patch = toDomain(result.patch)
+        return patch.copy(
+            quotas = result.quotas.map(MemoryFeedSettingsMapper::toDomain),
+            events = result.events.map(::toDomain),
+            serverTime = serverTime,
+        )
+    }
+
+    fun toDomain(
+        result: TranscribeMutationResultDto,
+        serverTime: String? = null,
+    ): SessionPatch {
+        requireNullPlaceholder(result.patch.report, "report")
+        requireNullPlaceholder(result.patch.social, "social")
+        val patch = toDomain(result.patch)
+        return patch.copy(
+            quotas = result.quotas.map(MemoryFeedSettingsMapper::toDomain),
+            events = result.events.map(::toDomain),
+            serverTime = serverTime,
+        )
+    }
+
+    fun toDomain(
+        result: SynthesizeMutationResultDto,
         serverTime: String? = null,
     ): SessionPatch {
         requireNullPlaceholder(result.patch.report, "report")

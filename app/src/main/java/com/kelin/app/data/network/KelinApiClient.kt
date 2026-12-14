@@ -44,6 +44,12 @@ class KelinApiClient(
     private val accessToken: AccessTokenProvider,
     private val http: OkHttpClient = OkHttpClient(),
 ) {
+    internal val apiBaseUri: URI
+        get() = baseUrl
+
+    internal val httpClient: OkHttpClient
+        get() = http
+
     suspend fun <T> get(path: String, serializer: KSerializer<T>, timeoutSeconds: Long): T =
         getWithMetadata(path, serializer, timeoutSeconds).data
 
@@ -59,6 +65,20 @@ class KelinApiClient(
         serializer: KSerializer<T>,
         timeoutSeconds: Long,
     ): ApiResponse<T> = exchange(method = "POST", path = path, body = jsonBody, serializer = serializer, timeoutSeconds = timeoutSeconds)
+
+    internal suspend fun <T> postMultipartWithMetadata(
+        path: String,
+        bodyBytes: ByteArray,
+        boundary: String,
+        serializer: KSerializer<T>,
+        timeoutSeconds: Long,
+    ): ApiResponse<T> = exchangeBody(
+        method = "POST",
+        path = path,
+        requestBody = bodyBytes.toRequestBody("multipart/form-data; boundary=$boundary".toMediaType()),
+        serializer = serializer,
+        timeoutSeconds = timeoutSeconds,
+    )
 
     suspend fun <T> patch(path: String, jsonBody: String, serializer: KSerializer<T>, timeoutSeconds: Long): T =
         patchWithMetadata(path, jsonBody, serializer, timeoutSeconds).data
@@ -89,16 +109,32 @@ class KelinApiClient(
         serializer: KSerializer<T>,
         timeoutSeconds: Long,
     ): ApiResponse<T> {
-        require(timeoutSeconds > 0) { "A request timeout must be positive" }
-        coroutineContext.ensureActive()
-        val token = accessToken.currentAccessToken().trim()
-        if (token.isEmpty()) throw ApiRequestException(AppError.Unauthenticated)
         val requestBody = when {
             body != null -> body.toRequestBody(JSON)
             // OkHttp requires a body object for these verbs; zero bytes is not a JSON body.
             method == "POST" || method == "PUT" -> EMPTY_BODY
             else -> null
         }
+        return exchangeBody(
+            method = method,
+            path = path,
+            requestBody = requestBody,
+            serializer = serializer,
+            timeoutSeconds = timeoutSeconds,
+        )
+    }
+
+    private suspend fun <T> exchangeBody(
+        method: String,
+        path: String,
+        requestBody: okhttp3.RequestBody?,
+        serializer: KSerializer<T>,
+        timeoutSeconds: Long,
+    ): ApiResponse<T> {
+        require(timeoutSeconds > 0) { "A request timeout must be positive" }
+        coroutineContext.ensureActive()
+        val token = accessToken.currentAccessToken().trim()
+        if (token.isEmpty()) throw ApiRequestException(AppError.Unauthenticated)
         val request = Request.Builder()
             .url(resolve(path))
             .header("Authorization", "Bearer $token")

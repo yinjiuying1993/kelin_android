@@ -1,15 +1,22 @@
 package com.kelin.app.feature.chat
 
+import com.kelin.app.core.error.ApiRequestException
 import com.kelin.app.core.error.AppError
+import com.kelin.app.core.error.ErrorCopy
+import com.kelin.app.core.error.QuotaKind
 import com.kelin.app.core.session.SessionPatchApplier
 import com.kelin.app.core.session.SessionSnapshotReader
 import com.kelin.app.data.audio.AudioSessionCoordinator
+import com.kelin.app.data.audio.TtsAudioPlayer
+import com.kelin.app.data.audio.VoiceRecorderEngine
 import com.kelin.app.data.chat.ChatHistoryCache
 import com.kelin.app.data.chat.ChatService
 import com.kelin.app.data.chat.MessagesService
+import com.kelin.app.data.chat.SpeechService
 import com.kelin.app.domain.model.ChatComposerMode
 import com.kelin.app.domain.model.ChatContext
 import com.kelin.app.domain.model.ChatGenerationState
+import com.kelin.app.domain.model.ChatInlineSpeechAudio
 import com.kelin.app.domain.model.ChatMessage
 import com.kelin.app.domain.model.ChatMessageStatus
 import com.kelin.app.domain.model.ChatMutationError
@@ -20,6 +27,7 @@ import com.kelin.app.domain.model.ChatTurnResult
 import com.kelin.app.domain.model.SessionPatch
 import com.kelin.app.domain.model.SessionStoreError
 import com.kelin.app.domain.model.SpiritStatus
+import com.kelin.app.domain.model.VoiceClip
 import com.kelin.app.domain.model.VoiceComposerPhase
 import com.kelin.app.domain.model.toSpiritStatus
 import com.kelin.app.domain.rules.ChatHistoryRules
@@ -27,8 +35,12 @@ import com.kelin.app.domain.rules.ChatOverlayRules
 import com.kelin.app.domain.rules.ChatOutboundRules
 import com.kelin.app.domain.rules.ChatPresenceRules
 import com.kelin.app.domain.rules.LostPresentationRules
+import com.kelin.app.domain.rules.QuotaPresentationRules
 import com.kelin.app.domain.rules.RoomPresenceRules
+import com.kelin.app.domain.rules.VoiceComposerPresentation
+import com.kelin.app.domain.rules.VoiceFailureOutcome
 import com.kelin.app.domain.rules.VoiceRules
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -37,11 +49,12 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.IOException
+import java.time.Instant
 import java.util.UUID
 
 /**
- * Text chat + message cache + Session Overlay + generate queue (A7-T05).
- * A7-T06: lost blocks normal and voice chat; ASR joins the same queue;
+ * Text + voice chat + message cache + Session Overlay + generate queue (A7-T05 / A7-T06 / P14).
+ * Lost blocks normal and voice chat; ASR joins the same queue;
  * TTS plays only a stored spirit reply; record and playback are exclusive.
  * Success only forwards the server [SessionPatch] via [SessionPatchApplier].
  * Overlay is local riding state and must never become a memory list row.
@@ -59,6 +72,12 @@ class ChatFeatureModel(
     },
     private val now: () -> String = { "2026-09-10T08:00:00Z" },
     isOffline: Boolean = false,
+    private val speechService: SpeechService? = null,
+    private val recorder: VoiceRecorderEngine? = null,
+    private val ttsPlayer: TtsAudioPlayer? = null,
+    private val nowInstant: () -> Instant = {
+        runCatching { Instant.parse(now()) }.getOrElse { Instant.now() }
+    },
 ) {
     private val changes = MutableStateFlow(0)
     val updates = changes.asStateFlow()
@@ -80,28 +99,37 @@ class ChatFeatureModel(
         set(value) { field = value; changed() }
 
     var composerMode: ChatComposerMode = ChatComposerMode.TEXT
-        private set
+        private set(value) { field = value; changed() }
 
     var voicePhase: VoiceComposerPhase = VoiceComposerPhase.Idle
-        private set
+        private set(value) { field = value; changed() }
+
+    var voiceStatusMessage: String? = null
+        private set(value) { field = value; changed() }
+
+    var showsMicrophonePermissionPrompt: Boolean = false
+        private set(value) { field = value; changed() }
+
+    var isVoiceQuotaBlocked: Boolean = false
+        private set(value) { field = value; changed() }
 
     var isTtsPlaying: Boolean = false
-        private set
+        private set(value) { field = value; changed() }
 
     var playingSpeechMessageId: UUID? = null
-        private set
+        private set(value) { field = value; changed() }
 
     var isTtsQuotaBlocked: Boolean = false
-        private set
+        private set(value) { field = value; changed() }
 
     var mutationError: ChatMutationError? = null
         private set(value) { field = value; changed() }
 
     var sendFailureMessage: String? = null
-        private set
+        private set(value) { field = value; changed() }
 
     var usesStubProvider: Boolean = false
-        private set
+        private set(value) { field = value; changed() }
 
     var nextCursor: String? = null
         private set(value) { field = value; changed() }
@@ -113,11 +141,21 @@ class ChatFeatureModel(
         private set(value) { field = value; changed() }
 
     private var overlayForClientId: MutableMap<UUID, ChatSessionOverlay> = mutableMapOf()
+    private val speechAudioByMessageId: MutableMap<UUID, ChatInlineSpeechAudio> = mutableMapOf()
+    private val synthesizeClientIds: MutableMap<UUID, UUID> = mutableMapOf()
+    private var currentTranscribeClientId: UUID? = null
+    private var ttsPlaybackRetryUsed: Boolean = false
     private var pumping: Boolean = false
     private var cacheRestored = false
     private val cacheWrites = Mutex()
     private val cacheRestore = Mutex()
     val localReady: Boolean get() = cacheRestored
+
+    init {
+        audio.onInterrupt = {
+            handleAudioInterruptionInternal(fromCoordinator = true)
+        }
+    }
 
     val snapshotVersion: Int
         get() = session.snapshotVersion
@@ -155,8 +193,59 @@ class ChatFeatureModel(
                     (it.status == ChatMessageStatus.QUEUED || it.status == ChatMessageStatus.SENDING)
             }
 
+    val blocksChatChrome: Boolean
+        get() = VoiceComposerPresentation.blocksChrome(voicePhase)
+
+    val hasVoiceCapability: Boolean
+        get() = speechService != null
+
+    val ttsQuotaText: String?
+        get() = session.snapshot?.quotas?.let { QuotaPresentationRules.chip("tts", it)?.text }
+
+    val effectiveTtsQuotaBlocked: Boolean
+        get() = isTtsQuotaBlocked || VoiceRules.isTtsQuotaExhausted(session.snapshot?.quotas)
+
     fun onServerChatSuccess(patch: SessionPatch) {
         patchApplier.applyAuthoritativePatch(patch)
+        syncQuotaFlags(patch.quotas)
+    }
+
+    fun setComposerMode(mode: ChatComposerMode) {
+        if (voicePhase.isRecording) return
+        if (mode == ChatComposerMode.VOICE && isVoiceQuotaBlocked) {
+            voiceStatusMessage = ErrorCopy.TTS_QUOTA_EXCEEDED
+            return
+        }
+        composerMode = mode
+        showsMicrophonePermissionPrompt = false
+        if (voicePhase.isProcessing) return
+        if (voiceStatusMessage == VoiceComposerPresentation.TAP_HINT) {
+            voiceStatusMessage = null
+        }
+    }
+
+    fun onMicrophonePermissionRequesting() {
+        if (voicePhase.isRecording || voicePhase.isProcessing) return
+        voicePhase = VoiceComposerPhase.RequestingPermission
+        voiceStatusMessage = null
+        showsMicrophonePermissionPrompt = false
+    }
+
+    fun onMicrophonePermissionDenied() {
+        voicePhase = VoiceComposerPhase.Idle
+        showsMicrophonePermissionPrompt = true
+    }
+
+    fun dismissMicrophonePermissionPrompt() {
+        showsMicrophonePermissionPrompt = false
+    }
+
+    fun handleVoiceTap() {
+        recorder?.cancel()
+        audio.endRecording()
+        currentTranscribeClientId = null
+        voicePhase = VoiceComposerPhase.Idle
+        voiceStatusMessage = VoiceComposerPresentation.TAP_HINT
     }
 
     fun beginVoiceHold() {
@@ -164,11 +253,29 @@ class ChatFeatureModel(
             mutationError = ChatMutationError.NotAllowed
             return
         }
+        if (voicePhase.isRecording || voicePhase.isProcessing) return
+        if (isVoiceQuotaBlocked) {
+            composerMode = ChatComposerMode.TEXT
+            voiceStatusMessage = ErrorCopy.TTS_QUOTA_EXCEEDED
+            return
+        }
         stopPlayback()
         if (!audio.beginRecording()) {
             mutationError = ChatMutationError.NotAllowed
             return
         }
+        voiceStatusMessage = null
+        showsMicrophonePermissionPrompt = false
+        try {
+            recorder?.start()
+        } catch (_: Exception) {
+            recorder?.cancel()
+            audio.endRecording()
+            voicePhase = VoiceComposerPhase.Idle
+            voiceStatusMessage = ErrorCopy.app(AppError.InvalidInput(null)).message
+            return
+        }
+        currentTranscribeClientId = UUID.randomUUID()
         composerMode = ChatComposerMode.VOICE
         voicePhase = VoiceComposerPhase.Recording(durationSeconds = 0.0, willCancel = false)
         mutationError = null
@@ -186,8 +293,104 @@ class ChatFeatureModel(
     }
 
     fun cancelVoiceHold() {
+        recorder?.cancel()
         audio.endRecording()
+        currentTranscribeClientId = null
         voicePhase = VoiceComposerPhase.Idle
+    }
+
+    fun cancelVoiceProcessing() {
+        recorder?.cancel()
+        audio.endRecording()
+        currentTranscribeClientId = null
+        voicePhase = VoiceComposerPhase.Idle
+        voiceStatusMessage = null
+    }
+
+    /**
+     * Full voice release flow matching iOS `ChatViewModel.finishVoiceHold`:
+     * stops recorder, calls `POST /api/v1/transcribe`, applies returned patch,
+     * and enqueues the recognized transcript into the standard chat outbound queue.
+     */
+    suspend fun finishVoiceHoldAndTranscribe(
+        cancelled: Boolean,
+        durationSeconds: Double,
+    ) {
+        if (voicePhase !is VoiceComposerPhase.Recording) return
+        audio.endRecording()
+
+        if (cancelled || VoiceRules.shouldDiscard(durationSeconds)) {
+            recorder?.cancel()
+            currentTranscribeClientId = null
+            voicePhase = VoiceComposerPhase.Idle
+            voiceStatusMessage = if (cancelled) null else ErrorCopy.RECORDING_TOO_SHORT
+            return
+        }
+
+        val service = speechService
+        val engine = recorder
+        if (service == null || engine == null) {
+            engine?.cancel()
+            currentTranscribeClientId = null
+            voicePhase = VoiceComposerPhase.Idle
+            return
+        }
+
+        val clientId = currentTranscribeClientId ?: UUID.randomUUID()
+        currentTranscribeClientId = clientId
+        voicePhase = VoiceComposerPhase.Uploading
+        voiceStatusMessage = null
+
+        val clip: VoiceClip = try {
+            engine.stop()
+        } catch (_: Exception) {
+            engine.cancel()
+            currentTranscribeClientId = null
+            voicePhase = VoiceComposerPhase.Idle
+            voiceStatusMessage = ErrorCopy.app(AppError.InvalidInput(null)).message
+            return
+        }
+
+        if (clip.data.isEmpty() || clip.data.size > VoiceRules.MAX_AUDIO_BYTES) {
+            currentTranscribeClientId = null
+            voicePhase = VoiceComposerPhase.Idle
+            voiceStatusMessage = ErrorCopy.app(AppError.InvalidInput(null)).message
+            return
+        }
+
+        if (currentTranscribeClientId != clientId) return
+        voicePhase = VoiceComposerPhase.Transcribing
+
+        try {
+            val result = service.transcribe(clientId = clientId, clip = clip)
+            currentCoroutineContext().ensureActive()
+            if (currentTranscribeClientId != clientId) return
+            applyOptionalPatch(result.patch)
+            currentTranscribeClientId = null
+            voicePhase = VoiceComposerPhase.Idle
+            voiceStatusMessage = null
+
+            val text = result.text.trim()
+            if (text.isEmpty()) {
+                applyVoiceFailure(AppError.AsrEmptyResult)
+                return
+            }
+            if (!allowsNormalChat) return
+            submit(text = text, source = ChatSource.VOICE)
+        } catch (cancel: CancellationException) {
+            if (currentTranscribeClientId == clientId) {
+                applyVoiceFailure(AppError.Cancelled)
+            }
+            throw cancel
+        } catch (failure: ApiRequestException) {
+            if (currentTranscribeClientId == clientId) {
+                applyVoiceFailure(failure.error)
+            }
+        } catch (_: Exception) {
+            if (currentTranscribeClientId == clientId) {
+                applyVoiceFailure(AppError.Unknown(""))
+            }
+        }
     }
 
     /**
@@ -200,11 +403,195 @@ class ChatFeatureModel(
         cancelled: Boolean,
     ) {
         audio.endRecording()
+        currentTranscribeClientId = null
         voicePhase = VoiceComposerPhase.Idle
         if (!VoiceRules.shouldEnqueue(durationSeconds, transcript, cancelled)) {
             return
         }
         submit(text = transcript!!.trim(), source = ChatSource.VOICE)
+    }
+
+    fun showsSpeechBar(message: ChatMessage): Boolean =
+        message.role == ChatRole.SPIRIT &&
+            message.status == ChatMessageStatus.GENERATED &&
+            message.speechDurationMs != null
+
+    fun isPlayingSpeech(messageId: UUID): Boolean =
+        isTtsPlaying && playingSpeechMessageId == messageId
+
+    suspend fun toggleHeaderTts() {
+        if (isTtsPlaying) {
+            stopPlayback()
+            return
+        }
+        if (effectiveTtsQuotaBlocked) {
+            isTtsQuotaBlocked = true
+            voiceStatusMessage = ErrorCopy.TTS_QUOTA_EXCEEDED
+            return
+        }
+        if (speechService == null) return
+        val latest = messages.lastOrNull {
+            it.role == ChatRole.SPIRIT && it.status == ChatMessageStatus.GENERATED
+        }
+        if (latest == null) {
+            voiceStatusMessage = ErrorCopy.app(AppError.NotFound).message
+            return
+        }
+        if (voicePhase.isRecording) {
+            cancelVoiceHold()
+        }
+        playSpeech(latest.id)
+    }
+
+    suspend fun toggleSpeechBar(messageId: UUID) {
+        if (isPlayingSpeech(messageId)) {
+            stopPlayback()
+            return
+        }
+        playSpeech(messageId)
+    }
+
+    suspend fun playSpeech(messageId: UUID) {
+        val message = messages.firstOrNull { it.id == messageId } ?: return
+        if (VoiceRules.spokenText(message) == null) return
+        val cached = speechAudioByMessageId[messageId]
+        if (cached != null && !VoiceRules.isPlaybackExpired(cached.expiresAt, nowInstant())) {
+            playInlineSpeech(cached, spiritMessageId = messageId)
+            return
+        }
+        playSynthesizedForSpiritMessage(messageId)
+    }
+
+    private suspend fun playInlineSpeech(
+        audioItem: ChatInlineSpeechAudio,
+        spiritMessageId: UUID,
+    ) {
+        if (voicePhase.isRecording) {
+            cancelVoiceHold()
+        }
+        if (VoiceRules.isPlaybackExpired(audioItem.expiresAt, nowInstant())) {
+            playSynthesizedForSpiritMessage(spiritMessageId)
+            return
+        }
+        val player = ttsPlayer
+        if (!audio.beginPlayback()) return
+        ttsPlaybackRetryUsed = false
+        playingSpeechMessageId = spiritMessageId
+        isTtsPlaying = true
+        voiceStatusMessage = null
+
+        if (player == null) return
+        var failedDuringStart = false
+        var playReturned = false
+        player.play(
+            url = audioItem.playbackUrl,
+            onFailed = {
+                if (!playReturned) {
+                    failedDuringStart = true
+                } else {
+                    stopPlayback()
+                    voiceStatusMessage = ErrorCopy.app(AppError.NotFound).message
+                }
+            },
+            onFinished = { stopPlayback() },
+        )
+        playReturned = true
+        if (failedDuringStart) {
+            retryTtsPlayback(messageId = spiritMessageId)
+        }
+    }
+
+    private suspend fun playSynthesizedForSpiritMessage(messageId: UUID) {
+        if (effectiveTtsQuotaBlocked) {
+            isTtsQuotaBlocked = true
+            voiceStatusMessage = ErrorCopy.TTS_QUOTA_EXCEEDED
+            return
+        }
+        val clientId = synthesizeClientIds.getOrPut(messageId) { UUID.randomUUID() }
+        ttsPlaybackRetryUsed = false
+        playSynthesized(clientId = clientId, messageId = messageId)
+    }
+
+    private suspend fun playSynthesized(
+        clientId: UUID,
+        messageId: UUID,
+    ) {
+        val service = speechService ?: return
+        if (voicePhase.isRecording) {
+            cancelVoiceHold()
+        }
+        try {
+            val result = service.synthesize(clientId = clientId, messageId = messageId)
+            currentCoroutineContext().ensureActive()
+            applyOptionalPatch(result.patch)
+            if (VoiceRules.isPlaybackExpired(result.expiresAt, nowInstant())) {
+                retryTtsPlayback(clientId = clientId, messageId = messageId)
+                return
+            }
+            speechAudioByMessageId[messageId] = ChatInlineSpeechAudio(
+                audioUrl = result.audioUrl,
+                playbackUrl = result.playbackUrl,
+                mime = result.mime,
+                durationMs = result.durationMs,
+                expiresAt = result.expiresAt,
+                cacheHit = result.cacheHit,
+            )
+            persistSpeechDurationIfNeeded(messageId = messageId, durationMs = result.durationMs)
+            if (!audio.beginPlayback()) return
+            playingSpeechMessageId = messageId
+            isTtsPlaying = true
+            voiceStatusMessage = null
+
+            val player = ttsPlayer ?: return
+            var failedDuringStart = false
+            var playReturned = false
+            player.play(
+                url = result.playbackUrl,
+                onFailed = {
+                    if (!playReturned) {
+                        failedDuringStart = true
+                    } else {
+                        stopPlayback()
+                        voiceStatusMessage = ErrorCopy.app(AppError.NotFound).message
+                    }
+                },
+                onFinished = { stopPlayback() },
+            )
+            playReturned = true
+            if (failedDuringStart) {
+                retryTtsPlayback(clientId = clientId, messageId = messageId)
+            }
+        } catch (cancel: CancellationException) {
+            stopPlayback()
+            throw cancel
+        } catch (failure: ApiRequestException) {
+            stopPlayback()
+            if (failure.error is AppError.QuotaExceeded && failure.error.kind == QuotaKind.TTS) {
+                isTtsQuotaBlocked = true
+            }
+            voiceStatusMessage = ErrorCopy.app(failure.error).message
+        } catch (_: Exception) {
+            stopPlayback()
+            voiceStatusMessage = ErrorCopy.app(AppError.Unknown("")).message
+        }
+    }
+
+    private suspend fun retryTtsPlayback(messageId: UUID) {
+        val clientId = synthesizeClientIds.getOrPut(messageId) { UUID.randomUUID() }
+        retryTtsPlayback(clientId = clientId, messageId = messageId)
+    }
+
+    private suspend fun retryTtsPlayback(
+        clientId: UUID,
+        messageId: UUID,
+    ) {
+        if (ttsPlaybackRetryUsed) {
+            stopPlayback()
+            voiceStatusMessage = ErrorCopy.app(AppError.NotFound).message
+            return
+        }
+        ttsPlaybackRetryUsed = true
+        playSynthesized(clientId = clientId, messageId = messageId)
     }
 
     /**
@@ -226,16 +613,62 @@ class ChatFeatureModel(
     }
 
     fun stopPlayback() {
+        ttsPlayer?.stop()
         audio.endPlayback()
         isTtsPlaying = false
         playingSpeechMessageId = null
     }
 
     fun onAudioInterrupt() {
-        audio.interrupt()
+        handleAudioInterruptionInternal(fromCoordinator = false)
+    }
+
+    fun handleSceneBackground() {
+        handleAudioInterruptionInternal(fromCoordinator = false)
+    }
+
+    private fun handleAudioInterruptionInternal(fromCoordinator: Boolean) {
+        val shouldClearStatus = voicePhase.isRecording || voicePhase.isProcessing
+        currentTranscribeClientId = null
+        recorder?.cancel()
+        ttsPlayer?.stop()
+        recorder?.purgeOrphans()
+        if (!fromCoordinator) {
+            audio.endRecording()
+            audio.endPlayback()
+        }
         voicePhase = VoiceComposerPhase.Idle
         isTtsPlaying = false
         playingSpeechMessageId = null
+        if (shouldClearStatus) {
+            voiceStatusMessage = null
+        }
+    }
+
+    private fun applyVoiceFailure(error: AppError) {
+        voicePhase = VoiceComposerPhase.Idle
+        currentTranscribeClientId = null
+        when (val outcome = VoiceComposerPresentation.outcome(error)) {
+            VoiceFailureOutcome.Silent -> voiceStatusMessage = null
+            is VoiceFailureOutcome.Status -> voiceStatusMessage = outcome.message
+            is VoiceFailureOutcome.SwitchToText -> {
+                isVoiceQuotaBlocked = true
+                composerMode = ChatComposerMode.TEXT
+                voiceStatusMessage = outcome.message
+            }
+        }
+    }
+
+    private fun applyOptionalPatch(patch: SessionPatch) {
+        runCatching { patchApplier.applyAuthoritativePatch(patch) }
+        syncQuotaFlags(patch.quotas)
+    }
+
+    private fun syncQuotaFlags(quotas: List<com.kelin.app.domain.model.QuotaUsage>?) {
+        val effective = quotas ?: session.snapshot?.quotas
+        if (VoiceRules.isTtsQuotaExhausted(effective)) {
+            isTtsQuotaBlocked = true
+        }
     }
 
     suspend fun restore(replayQueued: Boolean = true) {
@@ -420,7 +853,7 @@ class ChatFeatureModel(
                         generationState = ChatGenerationState.Idle
                         continue
                     }
-                    mergeTurnResult(result, next.clientId)
+                    mergeTurnResult(result, next.clientId, next.source)
                     overlayForClientId.remove(next.clientId)
                 } catch (error: ChatMutationError) {
                     if (error == ChatMutationError.NetworkUnavailable ||
@@ -449,6 +882,7 @@ class ChatFeatureModel(
     private suspend fun mergeTurnResult(
         result: ChatTurnResult,
         clientMessageId: UUID,
+        source: ChatSource,
     ) {
         val index = outboundIndex(clientMessageId) ?: return
         val accepted = messages[index].copy(
@@ -459,10 +893,33 @@ class ChatFeatureModel(
         )
         val mutable = messages.toMutableList()
         mutable[index] = accepted
-        val reply = result.resource.spiritMessage
+        val inlineAudio = result.resource.speechAudio
+        val reply = if (inlineAudio != null && result.resource.spiritMessage.speechDurationMs == null) {
+            result.resource.spiritMessage.withSpeechDurationMs(inlineAudio.durationMs)
+        } else {
+            result.resource.spiritMessage
+        }
         messages = ChatHistoryRules.presentableMessages(mutable + reply)
         generationState = ChatGenerationState.Idle
+        if (inlineAudio != null) {
+            speechAudioByMessageId[reply.id] = inlineAudio
+        } else if (source == ChatSource.VOICE && VoiceRules.isTtsQuotaExhausted(result.patch.quotas)) {
+            voiceStatusMessage = ErrorCopy.TTS_QUOTA_EXCEEDED
+        }
         persist()
+    }
+
+    private suspend fun persistSpeechDurationIfNeeded(
+        messageId: UUID,
+        durationMs: Int,
+    ) {
+        val index = messages.indexOfFirst { it.id == messageId }
+        if (index < 0) return
+        if (messages[index].speechDurationMs == durationMs) return
+        messages = messages.toMutableList().also {
+            it[index] = it[index].withSpeechDurationMs(durationMs)
+        }
+        runCatching { persist() }
     }
 
     private fun outboundIndex(clientMessageId: UUID): Int? {

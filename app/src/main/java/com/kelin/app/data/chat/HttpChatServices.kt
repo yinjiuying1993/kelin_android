@@ -41,7 +41,7 @@ internal class HttpChatServices(private val api: KelinApiClient) : ChatService, 
             )
         }
         return decode {
-            val result = ChatMapper.toDomain(response.data, response.serverTime)
+            val result = ChatMapper.toDomain(response.data, response.serverTime, api.apiBaseUri)
             if (response.data.resource.userMessage.clientId != null) {
                 require(result.resource.userMessage.clientId == clientMessageId)
             }

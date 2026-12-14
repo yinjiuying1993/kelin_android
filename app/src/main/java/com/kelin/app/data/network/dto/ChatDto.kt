@@ -51,6 +51,7 @@ data class ChatTurnResourceDto(
     @SerialName("should_extract") val shouldExtract: Boolean,
     val usage: ChatUsageDto,
     @SerialName("generation_source") val generationSource: String? = null,
+    @SerialName("speech_audio") val speechAudio: SpeechAudioResourceDto? = null,
 )
 
 /** Chat mutations use typed chat_turn resource (not MutationResourceDto). */

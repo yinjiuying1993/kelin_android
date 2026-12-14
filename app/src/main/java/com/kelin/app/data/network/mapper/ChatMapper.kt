@@ -17,6 +17,7 @@ import com.kelin.app.domain.model.ChatTurnResult
 import com.kelin.app.domain.model.ChatUsage
 import com.kelin.app.domain.model.MessageSourceRef
 import com.kelin.app.domain.model.MessagesPage
+import java.net.URI
 import java.util.UUID
 
 object ChatMapper {
@@ -41,12 +42,16 @@ object ChatMapper {
     fun toDomain(
         result: ChatMutationResultDto,
         serverTime: String? = null,
+        apiBaseUrl: URI = DEFAULT_API_BASE_URL,
     ): ChatTurnResult {
         require(result.resource.type == "chat_turn") {
             "chat resource type must be chat_turn"
         }
         val patch = SessionPatchMapper.toDomain(result, serverTime)
         val createdAt = serverTime ?: "1970-01-01T00:00:00Z"
+        val speechAudio = result.resource.speechAudio?.let {
+            SpeechMapper.mapInlineSpeechAudio(it, apiBaseUrl)
+        }
         val user = mapTurnMessage(
             dto = result.resource.userMessage,
             role = ChatRole.USER,
@@ -58,6 +63,7 @@ object ChatMapper {
             role = ChatRole.SPIRIT,
             status = ChatMessageStatus.GENERATED,
             createdAt = createdAt,
+            speechDurationMs = speechAudio?.durationMs,
         )
         return ChatTurnResult(
             resource = ChatTurnResource(
@@ -70,6 +76,7 @@ object ChatMapper {
                     outputUnits = result.resource.usage.outputUnits,
                 ),
                 generationSource = result.resource.generationSource,
+                speechAudio = speechAudio,
             ),
             patch = patch,
         )
@@ -118,6 +125,7 @@ object ChatMapper {
         role: ChatRole,
         status: ChatMessageStatus,
         createdAt: String,
+        speechDurationMs: Int? = null,
     ): ChatMessage =
         ChatMessage(
             id = UUID.fromString(dto.id),
@@ -128,6 +136,7 @@ object ChatMapper {
             status = status,
             sourceRefs = dto.sourceRefs.map(::mapSourceRef),
             createdAt = createdAt,
+            speechDurationMs = speechDurationMs,
         )
 
     private fun mapRole(raw: String): ChatRole = when (raw) {
@@ -160,4 +169,6 @@ object ChatMapper {
         runCatching {
             java.net.URI(url).host?.takeIf { it.isNotEmpty() }
         }.getOrNull()
+
+    private val DEFAULT_API_BASE_URL: URI = URI("http://192.168.100.212:8000")
 }
