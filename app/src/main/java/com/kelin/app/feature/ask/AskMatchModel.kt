@@ -69,13 +69,14 @@ class AskMatchModel(
                     AskMatchOutcome.Unmatched(text)
                 }
                 return
-            } catch (error: CraftRequestException) {
-                last = error.error
-                if (error.error is AppError.IdempotencyInProgress && attempt < ATTEMPTS) {
+            } catch (error: Exception) {
+                val appError = error.toAskAppErrorOrRethrow()
+                last = appError
+                if (appError is AppError.IdempotencyInProgress && attempt < ATTEMPTS) {
                     delay(IN_PROGRESS_DELAY_MS)
                     continue
                 }
-                loadError = error.error
+                loadError = appError
                 return
             }
         }
