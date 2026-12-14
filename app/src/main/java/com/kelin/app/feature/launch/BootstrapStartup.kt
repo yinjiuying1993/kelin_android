@@ -19,6 +19,8 @@ import com.kelin.app.data.recall.RecallClientIdStore
 import com.kelin.app.data.recall.RecallService
 import com.kelin.app.data.room.HttpRoomSpiritProfileService
 import com.kelin.app.data.room.RoomSpiritProfileService
+import com.kelin.app.data.social.HttpFriendService
+import com.kelin.app.data.social.HttpVisitCardService
 import com.kelin.app.data.spiritchat.HttpSpiritChatService
 import com.kelin.app.data.spiritchat.OkHttpSpiritChatSocket
 import com.kelin.app.data.spiritchat.SpiritChatService
@@ -38,6 +40,7 @@ import com.kelin.app.feature.chat.ChatFeatureModel
 import com.kelin.app.feature.craft.CraftBundle
 import com.kelin.app.feature.memory.MemoryFeatureModel
 import com.kelin.app.feature.room.RoomHomeController
+import com.kelin.app.feature.social.FootprintsController
 import com.kelin.app.feature.spiritchat.SpiritChatScope
 import com.kelin.app.feature.wizard.WizardJournal
 import kotlinx.coroutines.CancellationException
@@ -138,6 +141,25 @@ internal class BootstrapStartup(private val session: BootstrapSession) {
             recallClientIds = recallClientIds,
             accountUserId = owner.accountId,
             onBootstrapRefresh = onBootstrapRefresh,
+        )
+    }
+
+    fun footprintsController(
+        owner: RoomNavigationOwner,
+        client: KelinApiClient,
+    ): FootprintsController {
+        val reader = session.scopedSnapshot(owner.accountId, owner.spiritId)
+        val isCurrent = { reader.snapshot?.spirit != null }
+        val visitCards = HttpVisitCardService(client, isCurrent)
+        val friends = HttpFriendService(client, isCurrent)
+        return FootprintsController(
+            session = reader,
+            patchApplier = session.scopedPatchApplier(owner.accountId, owner.spiritId),
+            visitCardService = visitCards,
+            outgoingCardService = visitCards,
+            friendService = friends,
+            friendDeleteService = friends,
+            accountUserId = owner.accountId,
         )
     }
 

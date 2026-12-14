@@ -90,6 +90,11 @@ internal fun BootstrapStartupScreen(
             }
         }
     }
+    val footprintsControllerFactory = remember(startup, roomClient) {
+        roomClient?.let { client ->
+            { owner: RoomNavigationOwner -> startup.footprintsController(owner, client) }
+        }
+    }
 
     // Foreground bootstrap refresh (interval = 0) matching iOS `scenePhase == .active`.
     DisposableEffect(lifecycleOwner, startup, accountId) {
@@ -156,6 +161,7 @@ internal fun BootstrapStartupScreen(
                     askFactory = askFactory,
                     spiritChatFactory = spiritChatFactory,
                     roomHomeControllerFactory = roomHomeControllerFactory,
+                    footprintsControllerFactory = footprintsControllerFactory,
                 )
             }
         }
