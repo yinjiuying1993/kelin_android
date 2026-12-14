@@ -69,6 +69,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kelin.app.domain.rules.OwnSpiritRules
+import com.kelin.app.ui.components.KelinRemoteImage
 import com.kelin.app.ui.theme.KelinColor
 import com.kelin.app.ui.theme.KelinConstrainedContentWidth
 import com.kelin.app.ui.theme.KelinRadius
@@ -172,6 +173,7 @@ internal fun OwnSpiritScreen(
                 ) {
                     OwnSpiritAvatarSection(
                         localAvatarBitmap = localAvatarBitmap,
+                        remoteAvatarUrl = if (state.pendingRestore) null else state.savedAvatarUrl,
                         showsRestoreDefault = state.showsRestoreDefault,
                         onPickAvatar = {
                             photoPickerLauncher.launch(
@@ -277,6 +279,7 @@ private fun OwnSpiritHeader(onBack: () -> Unit) {
 @Composable
 private fun OwnSpiritAvatarSection(
     localAvatarBitmap: ImageBitmap?,
+    remoteAvatarUrl: String?,
     showsRestoreDefault: Boolean,
     onPickAvatar: () -> Unit,
     onRestoreDefault: () -> Unit,
@@ -334,7 +337,14 @@ private fun OwnSpiritAvatarSection(
                         modifier = Modifier.fillMaxSize(),
                     )
                 } else {
-                    DefaultSpiritAvatarFace(modifier = Modifier.fillMaxSize())
+                    KelinRemoteImage(
+                        url = remoteAvatarUrl,
+                        contentDescription = null,
+                        modifier = Modifier.fillMaxSize(),
+                        placeholder = {
+                            DefaultSpiritAvatarFace(modifier = Modifier.fillMaxSize())
+                        },
+                    )
                 }
 
                 Box(

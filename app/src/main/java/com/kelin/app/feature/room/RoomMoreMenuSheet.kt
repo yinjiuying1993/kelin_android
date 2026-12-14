@@ -3,7 +3,6 @@ package com.kelin.app.feature.room
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.graphics.BitmapFactory
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -11,7 +10,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -34,7 +32,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -47,10 +44,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -67,15 +61,12 @@ import com.kelin.app.domain.model.RoomMoreMenuRow
 import com.kelin.app.domain.model.RoomMoreMenuTint
 import com.kelin.app.domain.model.RoomUserIntent
 import com.kelin.app.domain.rules.RoomMoreMenuRules
+import com.kelin.app.ui.components.KelinRemoteImage
 import com.kelin.app.ui.theme.KelinColor
 import com.kelin.app.ui.theme.KelinRadius
 import com.kelin.app.ui.theme.KelinSize
 import com.kelin.app.ui.theme.KelinSpacing
 import com.kelin.app.ui.theme.KelinTypography
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import java.net.HttpURLConnection
-import java.net.URL
 import kotlin.math.roundToInt
 
 object RoomMoreMenuTags {
@@ -398,34 +389,6 @@ fun RoomMoreMenuSheet(
 
 @Composable
 private fun DirectoryAvatar(avatarUrl: String?) {
-    var bitmap by remember(avatarUrl) { mutableStateOf<ImageBitmap?>(null) }
-
-    LaunchedEffect(avatarUrl) {
-        bitmap = null
-        val url = avatarUrl?.trim()?.takeIf { it.startsWith("http://") || it.startsWith("https://") }
-            ?: return@LaunchedEffect
-        bitmap = withContext(Dispatchers.IO) {
-            runCatching {
-                val connection = (URL(url).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 8_000
-                    readTimeout = 8_000
-                    instanceFollowRedirects = true
-                }
-                try {
-                    if (connection.responseCode == HttpURLConnection.HTTP_OK) {
-                        connection.inputStream.use { stream ->
-                            BitmapFactory.decodeStream(stream)?.asImageBitmap()
-                        }
-                    } else {
-                        null
-                    }
-                } finally {
-                    connection.disconnect()
-                }
-            }.getOrNull()
-        }
-    }
-
     val shape = RoundedCornerShape(12.dp)
     Box(
         modifier = Modifier
@@ -435,40 +398,37 @@ private fun DirectoryAvatar(avatarUrl: String?) {
             .border(1.dp, KelinColor.accent.copy(alpha = 0.25f), shape),
         contentAlignment = Alignment.Center,
     ) {
-        val loaded = bitmap
-        if (loaded != null) {
-            Image(
-                bitmap = loaded,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
-        } else {
-            // Default spirit glyph: purple glow + twin eyes silhouette
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(KelinColor.accent.copy(alpha = 0.45f), Color.Transparent),
-                    ),
-                    radius = size.minDimension * 0.48f,
-                )
-                drawCircle(
-                    color = KelinColor.accentSurface,
-                    radius = size.minDimension * 0.28f,
-                    center = Offset(size.width * 0.5f, size.height * 0.52f),
-                )
-                drawCircle(
-                    color = KelinColor.primaryTint,
-                    radius = 2.2.dp.toPx(),
-                    center = Offset(size.width * 0.41f, size.height * 0.49f),
-                )
-                drawCircle(
-                    color = KelinColor.primaryTint,
-                    radius = 2.2.dp.toPx(),
-                    center = Offset(size.width * 0.59f, size.height * 0.49f),
-                )
-            }
-        }
+        KelinRemoteImage(
+            url = avatarUrl,
+            contentDescription = null,
+            modifier = Modifier.fillMaxSize(),
+            placeholder = {
+                // Default spirit glyph: purple glow + twin eyes silhouette
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(KelinColor.accent.copy(alpha = 0.45f), Color.Transparent),
+                        ),
+                        radius = size.minDimension * 0.48f,
+                    )
+                    drawCircle(
+                        color = KelinColor.accentSurface,
+                        radius = size.minDimension * 0.28f,
+                        center = Offset(size.width * 0.5f, size.height * 0.52f),
+                    )
+                    drawCircle(
+                        color = KelinColor.primaryTint,
+                        radius = 2.2.dp.toPx(),
+                        center = Offset(size.width * 0.41f, size.height * 0.49f),
+                    )
+                    drawCircle(
+                        color = KelinColor.primaryTint,
+                        radius = 2.2.dp.toPx(),
+                        center = Offset(size.width * 0.59f, size.height * 0.49f),
+                    )
+                }
+            },
+        )
     }
 }
 
