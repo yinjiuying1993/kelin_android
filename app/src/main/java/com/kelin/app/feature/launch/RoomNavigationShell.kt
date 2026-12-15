@@ -235,6 +235,7 @@ private fun ScopedRoomNavigation(
                         SpiritChatHostScreen(
                             scope = spiritChat,
                             isOffline = roomState !is RoomHostUiState.Ready,
+                            askScope = ask,
                             onBack = { navigation = navigation.back() },
                             onSpiritMissing = onRetry,
                             modifier = Modifier.fillMaxSize(),

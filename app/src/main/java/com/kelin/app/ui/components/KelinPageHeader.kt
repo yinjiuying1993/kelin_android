@@ -53,6 +53,43 @@ fun KelinPageHeader(
     backEnabled: Boolean = true,
     trailing: (@Composable () -> Unit)? = null,
 ) {
+    KelinPageHeader(
+        onBack = onBack,
+        modifier = modifier,
+        backTitle = backTitle,
+        backAccessibilityLabel = backAccessibilityLabel,
+        backEnabled = backEnabled,
+        trailing = trailing,
+        titleContent = {
+            Text(
+                text = title,
+                color = KelinColor.textPrimary,
+                fontSize = KelinTypography.pageTitle.size,
+                lineHeight = KelinTypography.pageTitle.lineHeight,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .semantics { heading() }
+                    .testTag(KelinPageHeaderTags.TITLE),
+            )
+        },
+    )
+}
+
+/**
+ * Shared page header with a custom centered title slot (e.g. SpiritChat peer capsule).
+ */
+@Composable
+fun KelinPageHeader(
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    backTitle: String? = null,
+    backAccessibilityLabel: String? = null,
+    backEnabled: Boolean = true,
+    trailing: (@Composable () -> Unit)? = null,
+    titleContent: @Composable () -> Unit,
+) {
     val resolvedBackLabel = backAccessibilityLabel
         ?: backTitle?.let { "返回$it" }
         ?: "返回"
@@ -64,19 +101,12 @@ fun KelinPageHeader(
             .padding(horizontal = KelinSpacing.pageHorizontal)
             .testTag(KelinPageHeaderTags.HEADER),
     ) {
-        Text(
-            text = title,
-            color = KelinColor.textPrimary,
-            fontSize = KelinTypography.pageTitle.size,
-            lineHeight = KelinTypography.pageTitle.lineHeight,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-                .align(Alignment.Center)
-                .semantics { heading() }
-                .testTag(KelinPageHeaderTags.TITLE),
-        )
+        Box(
+            modifier = Modifier.align(Alignment.Center),
+            contentAlignment = Alignment.Center,
+        ) {
+            titleContent()
+        }
 
         Row(
             modifier = Modifier.fillMaxWidth(),

@@ -8,6 +8,8 @@ import com.kelin.app.data.spiritchat.SpiritChatSocket
 import com.kelin.app.data.spiritchat.SpiritChatSocketListener
 import com.kelin.app.domain.model.SpiritChatSocketEvent
 import com.kelin.app.domain.model.SpiritChatThreadSummary
+import com.kelin.app.domain.rules.SpiritChatClearRules
+import com.kelin.app.domain.rules.SpiritChatUnreadRules
 import com.kelin.app.domain.rules.V3SpiritGateRules
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -130,7 +132,8 @@ class SpiritChatListModel(
         }
     }
 
-    fun clearThread(threadId: UUID): UUID? {
+    fun clearThread(threadId: UUID, confirmed: Boolean = true): UUID? {
+        if (!SpiritChatClearRules.canClear(threadId, confirmed)) return null
         val activeSocket = socket ?: return null
         val pending = activeSocket.clearQueue.enqueue(threadId = threadId, clientId = idGenerator())
         activeSocket.sendClear(pending.clientId, pending.threadId)
@@ -155,7 +158,7 @@ class SpiritChatListModel(
         if (event.hidden == true) {
             socket?.clearQueue?.acknowledgeHidden(event.threadId)
             items = items.filterNot { it.threadId == event.threadId }
-            unreadTotal = items.sumOf { it.unread }
+            unreadTotal = SpiritChatUnreadRules.totalUnread(items)
             notifyChanged()
             return
         }
@@ -168,10 +171,10 @@ class SpiritChatListModel(
                 peerAvailable = event.available ?: current.peerAvailable,
                 text = event.text ?: current.text,
                 createdAt = event.createdAt ?: current.createdAt,
-                unread = event.unread ?: current.unread,
+                unread = (event.unread ?: current.unread).coerceAtLeast(0),
             )
             items = items.toMutableList().also { it[existingIndex] = updated }
-            unreadTotal = items.sumOf { it.unread }
+            unreadTotal = SpiritChatUnreadRules.totalUnread(items)
             notifyChanged()
         } else if (event.peerSpiritId != null && event.displayName != null) {
             val added = SpiritChatThreadSummary(
@@ -182,10 +185,10 @@ class SpiritChatListModel(
                 peerAvailable = event.available ?: true,
                 text = event.text.orEmpty(),
                 createdAt = event.createdAt.orEmpty(),
-                unread = event.unread ?: 0,
+                unread = (event.unread ?: 0).coerceAtLeast(0),
             )
             items = listOf(added) + items
-            unreadTotal = items.sumOf { it.unread }
+            unreadTotal = SpiritChatUnreadRules.totalUnread(items)
             notifyChanged()
         }
     }
@@ -204,7 +207,7 @@ class SpiritChatListModel(
             it.add(0, updated)
         }
         items = reordered
-        unreadTotal = items.sumOf { it.unread }
+        unreadTotal = SpiritChatUnreadRules.totalUnread(items)
         notifyChanged()
     }
 
