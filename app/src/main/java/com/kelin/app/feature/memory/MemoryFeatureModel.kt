@@ -7,6 +7,7 @@ import com.kelin.app.data.memory.MemoryClientIdStore
 import com.kelin.app.data.memory.MemoryListQuery
 import com.kelin.app.data.memory.MemoryService
 import com.kelin.app.domain.model.MemoryConfirm
+import com.kelin.app.domain.model.MemoryDayGroup
 import com.kelin.app.domain.model.MemoryDetailModel
 import com.kelin.app.domain.model.MemoryFilter
 import com.kelin.app.domain.model.MemoryListUiState
@@ -27,6 +28,8 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import java.time.Instant
+import java.time.ZoneId
 import java.util.UUID
 
 /**
@@ -125,6 +128,17 @@ class MemoryFeatureModel(
             val memory = findMemory(id) ?: return null
             return MemoryPresentationRules.detail(memory)
         }
+
+    fun groups(
+        now: Instant = Instant.now(),
+        zoneId: ZoneId = ZoneId.systemDefault(),
+    ): List<MemoryDayGroup> =
+        MemoryPresentationRules.groups(
+            memories = items,
+            filter = filter,
+            now = now,
+            zoneId = zoneId,
+        )
 
     val canClearAll: Boolean
         get() = isCurrentSession() && MemoryMutationRules.canClearAll(isOffline) &&
