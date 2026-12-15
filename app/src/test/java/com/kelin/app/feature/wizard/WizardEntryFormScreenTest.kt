@@ -38,20 +38,18 @@ class WizardEntryFormScreenTest {
     }
 
     @Test
-    fun theFormScreenKeepsTheStartCopyAndLeavesOutExtraPages() {
+    fun theFormScreenKeepsIosCopyAndLeavesOutDirectNetworkPaths() {
         val source = formScreenSource()
         assertTrue(source.contains("启盘排演 · 测算正缘"))
         assertTrue(source.contains("启盘排演 · 推演紫微"))
         assertTrue(source.contains("开始解卦 · 灵数定爻"))
         assertTrue(source.contains("开始抽牌 · 感应牌阵"))
+        assertTrue(source.contains("随缘定数"))
+        assertTrue(source.contains("WizardShichenPickerSheet"))
         assertTrue(source.contains("WizardFormRules.QUESTION_PLACEHOLDER"))
         assertTrue(source.contains("WizardFormRules.EMPTY_HISTORY"))
         assertTrue(source.contains("WizardFormRules.showsLeapSwitch"))
-        assertFalse(source.contains("十二宫"))
-        assertFalse(source.contains("大运"))
-        assertFalse(source.contains("随缘定数"))
         assertFalse(source.contains("/wizard"))
-        assertFalse(source.contains("pillars"))
         assertEquals("桃花", WizardHub.ENTRIES.first { it.kind == WizardKind.PEACH }.title)
     }
 

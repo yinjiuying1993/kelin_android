@@ -89,6 +89,7 @@ data class WizardPeachDto(
     val marriage: String,
     val wealth: String,
     val career: String,
+    @SerialName("created_at") val createdAt: String? = null,
 )
 
 @Serializable

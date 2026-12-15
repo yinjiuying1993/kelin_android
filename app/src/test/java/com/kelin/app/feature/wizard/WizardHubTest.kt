@@ -9,20 +9,21 @@ import org.junit.Test
 
 class WizardHubTest {
     @Test
-    fun theHubHasFourEntriesAndNoExtraCard() {
-        assertEquals("巫师页", WizardHub.PAGE_TITLE)
+    fun theHubHasFourEntriesAlignedWithIos() {
+        assertEquals("巫师", WizardHub.PAGE_TITLE)
         assertEquals(4, WizardHub.ENTRIES.size)
         assertEquals(
             listOf("桃花", "紫微", "求签", "塔罗"),
             WizardHub.ENTRIES.map { it.title },
         )
-        assertEquals("八字 · 格局、姻缘、财运、事业", WizardHub.ENTRIES[0].subtitle)
+        assertEquals("八字 · 姻缘、财运、事业", WizardHub.ENTRIES[0].subtitle)
         assertEquals("紫微斗数 · 婚姻、事业、财运", WizardHub.ENTRIES[1].subtitle)
-        assertEquals("两个数字 · 签级、签语、解签", WizardHub.ENTRIES[2].subtitle)
+        assertEquals("两个数字 · 问一件事", WizardHub.ENTRIES[2].subtitle)
         assertEquals("三张牌 · 问一件事", WizardHub.ENTRIES[3].subtitle)
-        val text = WizardHub.ENTRIES.joinToString { "${it.title}${it.subtitle}" }
-        assertFalse(text.contains("十二宫"))
-        assertFalse(text.contains("大运"))
+        assertEquals(listOf("四柱推演", "斗数排盘", "周易象数", "时空三阵"), WizardHub.ENTRIES.map { it.badge })
+        assertEquals(listOf("桃", "星", "卦", "塔"), WizardHub.ENTRIES.map { it.watermark })
+        assertEquals("卦随心转 · 象自意生", WizardHub.MOTTO_TITLE)
+        assertEquals("心法要义", WizardHub.MOTTO_BADGE)
     }
 
     @Test

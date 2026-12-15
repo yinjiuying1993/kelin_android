@@ -7,6 +7,7 @@ import com.kelin.app.domain.rules.WizardGender
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -38,6 +39,8 @@ class WizardResultScreenTest {
             listOf("格局", "日主五行纳音", "姻缘", "财运", "事业"),
             page.blocks.map { it.title },
         )
+        assertNotNull(page.pillars)
+        assertEquals("阳历 · 女", page.calendarGenderLine)
         assertEquals("样例格局", page.blocks[0].text)
         assertTrue(page.blocks[3].placeholder)
         assertEquals("这次没有写出来", page.blocks[3].text)
@@ -45,10 +48,7 @@ class WizardResultScreenTest {
         val source = resultScreenSource()
         assertTrue(source.contains("presented.blocks"))
         assertTrue(source.contains("返回"))
-        assertFalse(source.contains("十二宫"))
-        assertFalse(source.contains("大运"))
         assertFalse(source.contains("/wizard"))
-        assertFalse(source.contains("pillars"))
     }
 
     private fun resultScreenSource(): String {
