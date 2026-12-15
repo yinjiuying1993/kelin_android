@@ -1,5 +1,12 @@
 package com.kelin.app.feature.chat
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -16,19 +23,29 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import com.kelin.app.core.error.ErrorCopy
+import com.kelin.app.domain.model.ChatComposerMode
 import com.kelin.app.domain.model.ChatMessageStatus
 import com.kelin.app.domain.model.ChatMutationError
 import com.kelin.app.domain.model.RoomHostUiState
@@ -41,6 +58,7 @@ import com.kelin.app.ui.theme.KelinSize
 import com.kelin.app.ui.theme.KelinSpacing
 import com.kelin.app.ui.theme.KelinTypography
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 internal object RoomChatPresentationRules {
@@ -59,6 +77,7 @@ internal object RoomChatPresentationRules {
         ChatMessageStatus.SENDING -> "发送中…"
         ChatMessageStatus.FAILED -> "发送失败，轻触重试"
         ChatMessageStatus.ACCEPTED -> null
+        ChatMessageStatus.GENERATED -> null
     }
 
     fun errorCopy(error: ChatMutationError): String = when (error) {
@@ -88,9 +107,39 @@ internal fun RoomChatScreen(
     onOpenSocial: (() -> Unit)? = null,
 ) {
     val update by model.updates.collectAsState()
-    update // Read the model again after a queue, history, or draft transition.
+    update // Read the model again after a queue, history, voice, or draft transition.
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val offline = roomState !is RoomHostUiState.Ready || roomState.isRefreshing
     val isAway = model.presenceStatus == SpiritStatus.AWAY
+    val transcribeJobHolder = remember { mutableStateOf<Job?>(null) }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            model.beginVoiceHold()
+        } else {
+            model.onMicrophonePermissionDenied()
+        }
+    }
+
+    DisposableEffect(lifecycleOwner, model) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
+                transcribeJobHolder.value?.cancel()
+                transcribeJobHolder.value = null
+                model.handleSceneBackground()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            transcribeJobHolder.value?.cancel()
+            transcribeJobHolder.value = null
+            model.handleSceneBackground()
+        }
+    }
 
     LaunchedEffect(model, historyOnly, offline) {
         model.isOffline = offline
@@ -112,7 +161,11 @@ internal fun RoomChatScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(KelinSpacing.compact),
                 ) {
-                    ChatHeaderButton(label = "房间", onClick = onBack)
+                    ChatHeaderButton(
+                        label = "房间",
+                        enabled = !model.blocksChatChrome,
+                        onClick = onBack,
+                    )
                     Column(
                         modifier = Modifier.weight(1f),
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -126,13 +179,40 @@ internal fun RoomChatScreen(
                         if (model.usesStubProvider) {
                             Text(
                                 text = "Stub",
-                                color = KelinColor.textTertiary,
-                                fontSize = KelinTypography.label.size,
+                                color = KelinColor.textSecondary.copy(alpha = 0.55f),
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Medium,
+                            )
+                        }
+                        val ttsQuotaText = model.ttsQuotaText
+                        if (!historyOnly && model.hasVoiceCapability && !ttsQuotaText.isNullOrBlank()) {
+                            Text(
+                                text = ttsQuotaText,
+                                color = KelinColor.textSecondary.copy(alpha = 0.75f),
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Medium,
                             )
                         }
                     }
                     if (!historyOnly) {
-                        ChatHeaderButton(label = "历史", onClick = onOpenHistory)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            if (model.hasVoiceCapability) {
+                                ChatHeaderTtsButton(
+                                    isPlaying = model.isTtsPlaying,
+                                    isMuted = model.blocksChatChrome,
+                                    isQuotaBlocked = model.effectiveTtsQuotaBlocked,
+                                    onClick = { scope.launch { model.toggleHeaderTts() } },
+                                )
+                            }
+                            ChatHeaderButton(
+                                label = "历史",
+                                enabled = !model.blocksChatChrome,
+                                onClick = onOpenHistory,
+                            )
+                        }
                     } else {
                         Spacer(modifier = Modifier.height(1.dp))
                     }
@@ -224,6 +304,56 @@ internal fun RoomChatScreen(
                     onRecall = onRecall,
                     showAwaySocialAction = !historyOnly && isAway,
                     onOpenSocial = onOpenSocial,
+                    composerMode = if (historyOnly) ChatComposerMode.TEXT else model.composerMode,
+                    voicePhase = model.voicePhase,
+                    hasVoiceCapability = !historyOnly && model.hasVoiceCapability,
+                    isVoiceQuotaBlocked = model.isVoiceQuotaBlocked,
+                    playingSpeechMessageId = model.playingSpeechMessageId.takeIf { model.isTtsPlaying },
+                    onToggleSpeechBar = if (!historyOnly && model.hasVoiceCapability) {
+                        { messageId -> scope.launch { model.toggleSpeechBar(messageId) } }
+                    } else null,
+                    onSwitchToVoice = { model.setComposerMode(ChatComposerMode.VOICE) },
+                    onSwitchToText = { model.setComposerMode(ChatComposerMode.TEXT) },
+                    onVoiceHoldStart = {
+                        val granted = ContextCompat.checkSelfPermission(
+                            context,
+                            Manifest.permission.RECORD_AUDIO,
+                        ) == PackageManager.PERMISSION_GRANTED
+                        if (granted) {
+                            model.beginVoiceHold()
+                        } else {
+                            model.onMicrophonePermissionRequesting()
+                            permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                        }
+                    },
+                    onVoiceHoldUpdate = { durationSec, dyDp ->
+                        model.updateVoiceHold(durationSeconds = durationSec, verticalTranslationDp = dyDp)
+                    },
+                    onVoiceHoldEnd = { cancelled, durationSec ->
+                        transcribeJobHolder.value?.cancel()
+                        transcribeJobHolder.value = scope.launch {
+                            model.finishVoiceHoldAndTranscribe(
+                                cancelled = cancelled,
+                                durationSeconds = durationSec,
+                            )
+                        }
+                    },
+                    onVoiceTap = { model.handleVoiceTap() },
+                    onCancelVoiceProcessing = {
+                        transcribeJobHolder.value?.cancel()
+                        transcribeJobHolder.value = null
+                        model.cancelVoiceProcessing()
+                    },
+                    showsMicrophonePermissionPrompt = !historyOnly && model.showsMicrophonePermissionPrompt,
+                    voiceStatusMessage = model.voiceStatusMessage.takeUnless { historyOnly },
+                    onDismissMicrophonePermissionPrompt = { model.dismissMicrophonePermissionPrompt() },
+                    onOpenMicrophoneSettings = {
+                        val intent = Intent(
+                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.fromParts("package", context.packageName, null),
+                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        runCatching { context.startActivity(intent) }
+                    },
                 )
 
                 if (!historyOnly && !offline && model.allowsNormalChat && !model.isGenerating) {
@@ -243,15 +373,17 @@ internal fun RoomChatScreen(
 @Composable
 private fun ChatHeaderButton(
     label: String,
+    enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
     Box(
         modifier = Modifier
             .heightIn(min = KelinSize.minimumTouchTarget)
+            .alpha(if (enabled) 1f else 0.4f)
             .clip(RoundedCornerShape(KelinRadius.small))
             .background(KelinColor.surfaceSecondary.copy(alpha = 0.72f))
             .border(1.dp, Color.White.copy(alpha = 0.06f), RoundedCornerShape(KelinRadius.small))
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {

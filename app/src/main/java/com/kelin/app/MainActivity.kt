@@ -32,8 +32,12 @@ import com.kelin.app.config.ConfigException
 import com.kelin.app.core.error.ApiRequestException
 import com.kelin.app.core.error.AppError
 import com.kelin.app.core.error.ErrorCopy
+import androidx.compose.ui.platform.LocalContext
+import com.kelin.app.data.audio.AndroidTtsAudioPlayer
+import com.kelin.app.data.audio.AndroidVoiceRecorder
 import com.kelin.app.data.auth.SupabaseSessionManager
 import com.kelin.app.data.chat.HttpChatServices
+import com.kelin.app.data.chat.HttpSpeechService
 import com.kelin.app.data.memory.HttpMemoryService
 import com.kelin.app.debug.DebugPanelHost
 import com.kelin.app.feature.launch.BootstrapStartupScreen
@@ -74,11 +78,22 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun AuthStartup(services: AppServices) {
+    val context = LocalContext.current.applicationContext
     val auth: SupabaseSessionManager = services.auth
     val activeAccount by auth.activeAccountId.collectAsState()
-    val chatServices = remember(services) {
+    val chatServices = remember(services, context) {
         val httpChat = HttpChatServices(services.api)
-        RoomChatServices(chat = httpChat, messages = httpChat, cache = services.local.chatHistory)
+        val httpSpeech = HttpSpeechService(services.api)
+        RoomChatServices(
+            chat = httpChat,
+            messages = httpChat,
+            cache = services.local.chatHistory,
+            speech = httpSpeech,
+            recorderFactory = { onInterrupt -> AndroidVoiceRecorder(context, onInterrupt) },
+            ttsPlayerFactory = { onInterrupt ->
+                AndroidTtsAudioPlayer(context, services.api.httpClient, onInterrupt)
+            },
+        )
     }
     val memoryService = remember(services) { HttpMemoryService(services.api) }
     var attempt by remember { mutableIntStateOf(0) }
