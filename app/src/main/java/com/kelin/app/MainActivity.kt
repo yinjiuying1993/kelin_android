@@ -4,14 +4,8 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -25,13 +19,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import com.kelin.app.config.AppConfig
 import com.kelin.app.config.AppConfigError
 import com.kelin.app.config.ConfigException
 import com.kelin.app.core.error.ApiRequestException
 import com.kelin.app.core.error.AppError
-import com.kelin.app.core.error.ErrorCopy
 import androidx.compose.ui.platform.LocalContext
 import com.kelin.app.data.audio.AndroidTtsAudioPlayer
 import com.kelin.app.data.audio.AndroidVoiceRecorder
@@ -41,6 +33,8 @@ import com.kelin.app.data.chat.HttpSpeechService
 import com.kelin.app.data.memory.HttpMemoryService
 import com.kelin.app.debug.DebugPanelHost
 import com.kelin.app.feature.launch.BootstrapStartupScreen
+import com.kelin.app.feature.launch.LaunchGatePhase
+import com.kelin.app.feature.launch.LaunchGateScreen
 import com.kelin.app.feature.launch.RoomChatServices
 import com.kelin.app.ui.ConfigurationErrorScreen
 import com.kelin.app.ui.theme.KelinTheme
@@ -113,15 +107,14 @@ private fun AuthStartup(services: AppServices) {
     val error = failure ?: AppError.Unauthenticated.takeIf { opened && activeAccount == null }
     val accountId = activeAccount
     when {
-        error != null -> AuthStatusMessage {
-            val copy = ErrorCopy.app(error)
-            Text(copy.title, style = MaterialTheme.typography.titleLarge)
-            Text(copy.message)
-            Button(onClick = { attempt += 1 }) { Text("再试一次") }
-        }
+        error != null -> LaunchGateScreen(
+            phase = LaunchGatePhase.RecoverableError(error),
+            onRetry = { attempt += 1 },
+        )
         opened && accountId != null -> BootstrapStartupScreen(
             startup = services.startup,
             accountId = accountId,
+            hatch = services.hatch,
             chat = chatServices,
             memories = memoryService,
             wizardClient = services.api,
@@ -131,21 +124,11 @@ private fun AuthStartup(services: AppServices) {
             spiritChatClient = services.api,
             roomClient = services.api,
         )
-        else -> AuthStatusMessage {
-            CircularProgressIndicator()
-            Text("正在连接…")
-        }
+        else -> LaunchGateScreen(
+            phase = LaunchGatePhase.Loading,
+            onRetry = {},
+        )
     }
-}
-
-@Composable
-private fun AuthStatusMessage(content: @Composable ColumnScope.() -> Unit) {
-    Column(
-        modifier = Modifier.fillMaxSize().padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        content = content,
-    )
 }
 
 @Composable

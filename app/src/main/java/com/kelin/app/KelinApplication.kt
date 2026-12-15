@@ -11,9 +11,12 @@ import com.kelin.app.data.auth.SupabaseAuthApi
 import com.kelin.app.data.auth.SupabaseSessionManager
 import com.kelin.app.data.bootstrap.BootstrapCoordinator
 import com.kelin.app.data.bootstrap.HttpBootstrapService
+import com.kelin.app.data.hatch.HttpHatchService
 import com.kelin.app.data.local.AccountDiskStorage
 import com.kelin.app.data.network.KelinApiClient
 import com.kelin.app.feature.launch.BootstrapStartup
+import com.kelin.app.feature.launch.ConsentDocuments
+import com.kelin.app.feature.launch.HatchFlow
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -48,6 +51,7 @@ internal class AppServices(
     val api: KelinApiClient,
     val local: AccountDiskStorage,
     val startup: BootstrapStartup,
+    val hatch: HatchFlow,
 ) {
     companion object {
         internal fun create(
@@ -80,7 +84,12 @@ internal class AppServices(
                 coordinator = BootstrapCoordinator(),
                 service = HttpBootstrapService(api),
             ).also { bootstrapSession = it }
-            return AppServices(auth, api, local, BootstrapStartup(session))
+            val hatch = HatchFlow(
+                documents = ConsentDocuments.defaultHatchDocuments(),
+                store = local.pendingHatch,
+                service = HttpHatchService(api),
+            )
+            return AppServices(auth, api, local, BootstrapStartup(session), hatch)
         }
     }
 }
