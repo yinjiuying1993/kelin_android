@@ -51,10 +51,11 @@ import com.kelin.app.feature.room.RoomDockView
 import com.kelin.app.feature.room.RoomHomeController
 import com.kelin.app.feature.room.RoomHostScreen
 import com.kelin.app.feature.room.RoomOwnSpiritScreen
-import com.kelin.app.feature.room.RoomSettingsDestinationScreen
 import com.kelin.app.feature.room.V3SpiritRequiredView
 import com.kelin.app.feature.room.roomDockActionAvailable
 import com.kelin.app.feature.room.roomPrimaryAction
+import com.kelin.app.feature.settings.SettingsController
+import com.kelin.app.feature.settings.SettingsScreen
 import com.kelin.app.feature.social.FootprintsController
 import com.kelin.app.feature.social.FootprintsScreen
 import com.kelin.app.feature.spiritchat.SpiritChatHostScreen
@@ -83,6 +84,7 @@ internal fun RoomNavigationShell(
     snapshot: BootstrapSnapshot? = null,
     roomHomeControllerFactory: ((RoomNavigationOwner) -> RoomHomeController)? = null,
     footprintsControllerFactory: ((RoomNavigationOwner) -> FootprintsController)? = null,
+    settingsControllerFactory: ((RoomNavigationOwner) -> SettingsController)? = null,
 ) {
     val owner = room.navigationOwner(accountId)
     if (owner == null) {
@@ -106,6 +108,7 @@ internal fun RoomNavigationShell(
             spiritChatFactory = spiritChatFactory,
             roomHomeControllerFactory = roomHomeControllerFactory,
             footprintsControllerFactory = footprintsControllerFactory,
+            settingsControllerFactory = settingsControllerFactory,
         )
     }
 }
@@ -125,6 +128,7 @@ private fun ScopedRoomNavigation(
     spiritChatFactory: ((RoomNavigationOwner) -> SpiritChatScope)?,
     roomHomeControllerFactory: ((RoomNavigationOwner) -> RoomHomeController)?,
     footprintsControllerFactory: ((RoomNavigationOwner) -> FootprintsController)?,
+    settingsControllerFactory: ((RoomNavigationOwner) -> SettingsController)?,
 ) {
     var navigation by remember { mutableStateOf(RoomNavigation(owner)) }
     var showLostRecallDialog by remember { mutableStateOf(false) }
@@ -138,6 +142,7 @@ private fun ScopedRoomNavigation(
     val spiritChat = remember(spiritChatFactory) { spiritChatFactory?.invoke(owner) }
     val roomController = remember(roomHomeControllerFactory) { roomHomeControllerFactory?.invoke(owner) }
     val footprintsController = remember(footprintsControllerFactory) { footprintsControllerFactory?.invoke(owner) }
+    val settingsController = remember(settingsControllerFactory) { settingsControllerFactory?.invoke(owner) }
     val scope = rememberCoroutineScope()
 
     val isOffline = roomState is RoomHostUiState.Offline || (roomState is RoomHostUiState.Ready && roomState.scene.isOffline)
@@ -249,10 +254,20 @@ private fun ScopedRoomNavigation(
                         UnavailablePage("足迹", "足迹服务暂未接入。", Modifier.fillMaxSize(), "返回房间" to { navigation = navigation.back() })
                     }
                 }
-                RoomRoute.Settings -> RoomSettingsDestinationScreen(
-                    onBack = { navigation = navigation.back() },
-                    modifier = Modifier.fillMaxSize(),
-                )
+                RoomRoute.Settings -> {
+                    if (settingsController != null) {
+                        SettingsScreen(
+                            controller = settingsController,
+                            isOffline = isOffline,
+                            onBack = { navigation = navigation.back() },
+                            onOpenFriends = { navigation = navigation.open(RoomRoute.Social) },
+                            onOpenMemories = { navigation = navigation.open(RoomRoute.Memories) },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
+                        UnavailablePage("设置", "设置服务暂未接入。", Modifier.fillMaxSize(), "返回房间" to { navigation = navigation.back() })
+                    }
+                }
                 is RoomRoute.Dock -> {
                     val available = roomDockActionAvailable(
                         route.action,
