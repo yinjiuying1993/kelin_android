@@ -202,25 +202,6 @@ internal fun RoomOwnSpiritScreen(
     }
 }
 
-/** Temporary Social / Footprints destination until full VisitCard + Friends screen is ported. */
-@Composable
-internal fun RoomSocialDestinationScreen(
-    onBack: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    RoomSubDestinationScaffold(
-        title = "足迹与来访",
-        onBack = onBack,
-        modifier = modifier,
-    ) {
-        Text(
-            text = "来访卡片与好友串门页（/visit-cards、/friends）尚未完成 1:1 页面移植，房间已保留实时入口。",
-            color = KelinColor.textSecondary,
-            fontSize = KelinTypography.body.size,
-        )
-    }
-}
-
 /** Temporary Settings destination until full Settings screen is ported. */
 @Composable
 internal fun RoomSettingsDestinationScreen(
