@@ -1,5 +1,12 @@
 package com.kelin.app.feature.ask
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -12,7 +19,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -20,12 +30,23 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.kelin.app.core.error.AppError
 import com.kelin.app.domain.rules.V3SpiritGateCopy
@@ -67,43 +88,56 @@ internal fun AskPageHeader(
     trailingAction: Pair<String, () -> Unit>? = null,
     trailingTag: String? = null,
 ) {
-    Row(
+    Box(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = KelinSize.pageHeaderHeight)
-            .padding(horizontal = KelinSpacing.pageHorizontal, vertical = KelinSpacing.small),
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(horizontal = KelinSpacing.pageHorizontal, vertical = 4.dp),
     ) {
         if (onBack != null) {
-            Text(
-                text = "返回",
-                color = KelinColor.textPrimary,
-                fontSize = KelinTypography.body.size,
+            Row(
                 modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .heightIn(min = KelinSize.minimumTouchTarget)
                     .clip(RoundedCornerShape(KelinRadius.small))
                     .clickable(role = Role.Button, onClick = onBack)
-                    .padding(horizontal = KelinSpacing.small, vertical = KelinSpacing.xSmall),
-            )
+                    .padding(end = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = "‹",
+                    color = KelinColor.textPrimary,
+                    fontSize = KelinTypography.pageTitle.size,
+                    lineHeight = KelinTypography.pageTitle.lineHeight,
+                )
+                Text(
+                    text = "返回",
+                    color = KelinColor.textPrimary,
+                    fontSize = KelinTypography.body.size,
+                )
+            }
         }
         Text(
             text = title,
             color = KelinColor.textPrimary,
             fontSize = KelinTypography.pageTitle.size,
             lineHeight = KelinTypography.pageTitle.lineHeight,
+            fontWeight = FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-                .weight(1f)
-                .padding(start = if (onBack != null) KelinSpacing.small else 0.dp),
+            modifier = Modifier.align(Alignment.Center),
         )
         if (trailingAction != null) {
             TextButton(
                 onClick = trailingAction.second,
-                modifier = if (trailingTag != null) Modifier.testTag(trailingTag) else Modifier,
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .then(if (trailingTag != null) Modifier.testTag(trailingTag) else Modifier),
             ) {
                 Text(
                     text = trailingAction.first,
-                    color = KelinColor.primaryTint,
+                    color = KelinColor.textSecondary,
                     fontSize = KelinTypography.secondary.size,
                 )
             }
@@ -122,34 +156,29 @@ internal fun AskErrorBanner(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(KelinRadius.small))
-            .background(KelinColor.surfaceSecondary)
-            .border(1.dp, KelinColor.danger.copy(alpha = 0.4f), RoundedCornerShape(KelinRadius.small))
-            .padding(KelinSpacing.compact)
+            .background(KelinColor.surfaceSecondary.copy(alpha = 0.9f))
+            .padding(KelinSpacing.standard)
             .testTag(AskTags.ERROR_BANNER),
-        verticalArrangement = Arrangement.spacedBy(KelinSpacing.xSmall),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(
-            text = copy.title,
-            color = KelinColor.danger,
-            fontSize = KelinTypography.secondary.size,
-            lineHeight = KelinTypography.secondary.lineHeight,
-        )
-        Text(
-            text = copy.message,
-            color = KelinColor.textSecondary,
+            text = copy.message.ifBlank { copy.title },
+            color = KelinColor.accentWarm,
             fontSize = KelinTypography.secondary.size,
             lineHeight = KelinTypography.secondary.lineHeight,
         )
         if (onRetry != null) {
-            TextButton(
-                onClick = onRetry,
-                modifier = Modifier.testTag(AskTags.ERROR_RETRY),
-            ) {
-                Text(
-                    text = copy.recoveryActionTitle ?: "重试",
-                    color = KelinColor.primaryTint,
-                )
-            }
+            Text(
+                text = copy.recoveryActionTitle ?: "重试",
+                color = KelinColor.accent,
+                fontSize = KelinTypography.secondary.size,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable(role = Role.Button, onClick = onRetry)
+                    .padding(vertical = 2.dp)
+                    .testTag(AskTags.ERROR_RETRY),
+            )
         }
     }
 }
@@ -162,6 +191,7 @@ internal fun AskQuestionCard(
     onOpenReview: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
+    val toneColor = if (card.official) KelinColor.accentCold else KelinColor.accent
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -170,70 +200,107 @@ internal fun AskQuestionCard(
             .border(1.dp, KelinColor.borderSubtle, RoundedCornerShape(KelinRadius.standard))
             .clickable(role = Role.Button, onClick = onOpenDetail)
             .padding(KelinSpacing.standard),
-        verticalArrangement = Arrangement.spacedBy(KelinSpacing.small),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            val spiritClickable = card.spiritId != null && onOpenSpirit != null
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .background(toneColor, CircleShape),
+                )
+                val spiritClickable = card.spiritId != null && onOpenSpirit != null
+                Text(
+                    text = if (spiritClickable) "${card.spiritName} ›" else card.spiritName,
+                    color = toneColor,
+                    fontSize = KelinTypography.secondary.size,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = if (spiritClickable) {
+                        Modifier.clickable(role = Role.Button) {
+                            onOpenSpirit?.invoke(requireNotNull(card.spiritId), card.spiritName, card.official)
+                        }
+                    } else {
+                        Modifier
+                    },
+                )
+                val badgeText = card.spiritMetaLine
+                    .split(" · ")
+                    .drop(1)
+                    .joinToString(" · ")
+                if (badgeText.isNotBlank()) {
+                    Text(
+                        text = badgeText,
+                        color = if (card.official) KelinColor.textSecondary else KelinColor.primaryTint,
+                        fontSize = KelinTypography.label.size,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(if (card.official) KelinColor.surfaceSecondary else KelinColor.accentSurface)
+                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                    )
+                }
+            }
             Text(
-                text = card.spiritMetaLine,
-                color = if (spiritClickable) KelinColor.primaryTint else KelinColor.textSecondary,
-                fontSize = KelinTypography.secondary.size,
-                lineHeight = KelinTypography.secondary.lineHeight,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .weight(1f)
-                    .then(
-                        if (spiritClickable) {
-                            Modifier.clickable(role = Role.Button) {
-                                onOpenSpirit?.invoke(requireNotNull(card.spiritId), card.spiritName, card.official)
-                            }
-                        } else {
-                            Modifier
-                        },
-                    ),
-            )
-            AskStatusBadge(
-                label = card.statusLabel,
-                isRated = card.isRated,
+                text = "›",
+                color = KelinColor.textSecondary.copy(alpha = 0.6f),
+                fontSize = KelinTypography.body.size,
             )
         }
+
         Text(
             text = card.question,
             color = KelinColor.textPrimary,
             fontSize = KelinTypography.body.size,
             lineHeight = KelinTypography.body.lineHeight,
-            maxLines = 3,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
+
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = card.skillTitle?.let { "技能：$it" }.orEmpty(),
-                color = KelinColor.textSecondary,
-                fontSize = KelinTypography.label.size,
-                lineHeight = KelinTypography.label.lineHeight,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            if (!card.isRated && onOpenReview != null) {
+            if (!card.skillTitle.isNullOrBlank()) {
                 Text(
-                    text = "去评价",
-                    color = KelinColor.accentWarm,
-                    fontSize = KelinTypography.label.size,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(KelinRadius.small))
-                        .clickable(role = Role.Button, onClick = onOpenReview)
-                        .padding(horizontal = KelinSpacing.small, vertical = KelinSpacing.xSmall),
+                    text = card.skillTitle,
+                    color = KelinColor.textSecondary,
+                    fontSize = KelinTypography.secondary.size,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
+            }
+            Spacer(Modifier.weight(1f))
+            if (!card.isRated) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    AskStatusBadge(label = "待评价", isRated = false)
+                    if (onOpenReview != null) {
+                        Text(
+                            text = "去评价 →",
+                            color = KelinColor.textPrimary,
+                            fontSize = KelinTypography.label.size,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(KelinColor.accent)
+                                .clickable(role = Role.Button, onClick = onOpenReview)
+                                .padding(horizontal = 12.dp, vertical = 4.dp),
+                        )
+                    }
+                }
+            } else {
+                AskStatusBadge(label = card.statusLabel, isRated = true)
             }
         }
     }
@@ -243,20 +310,265 @@ internal fun AskQuestionCard(
 internal fun AskStatusBadge(
     label: String,
     isRated: Boolean,
+    modifier: Modifier = Modifier,
 ) {
-    val bg = if (isRated) KelinColor.surfaceSecondary else KelinColor.accentSurface
-    val fg = if (isRated) KelinColor.success else KelinColor.accentWarm
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(KelinRadius.small))
-            .background(bg)
-            .padding(horizontal = KelinSpacing.small, vertical = KelinSpacing.xSmall),
+    val accentColor = when {
+        !isRated -> KelinColor.textSecondary
+        label == "满意" -> KelinColor.success
+        label == "非常满意" -> KelinColor.accentWarm
+        else -> KelinColor.textSecondary
+    }
+    val bgColor = if (isRated) accentColor.copy(alpha = 0.12f) else KelinColor.surfaceSecondary
+    Text(
+        text = label,
+        color = accentColor,
+        fontSize = KelinTypography.label.size,
+        lineHeight = KelinTypography.label.lineHeight,
+        modifier = modifier
+            .clip(CircleShape)
+            .background(bgColor)
+            .then(
+                if (isRated) {
+                    Modifier.border(1.dp, accentColor.copy(alpha = 0.25f), CircleShape)
+                } else {
+                    Modifier
+                },
+            )
+            .padding(horizontal = 10.dp, vertical = 3.dp),
+    )
+}
+
+@Composable
+internal fun AskEmptyOrbitState(modifier: Modifier = Modifier) {
+    val infinite = rememberInfiniteTransition(label = "ask_empty_orbit")
+    val outerAngle by infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 40000, easing = LinearEasing),
+        ),
+        label = "outer_orbit",
+    )
+    val innerAngle by infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = -360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 28000, easing = LinearEasing),
+        ),
+        label = "inner_orbit",
+    )
+    val glowAlpha by infinite.animateFloat(
+        initialValue = 1f,
+        targetValue = 0.45f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2000),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "glow_alpha",
+    )
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = 12.dp)
+            .testTag(AskTags.HOME_EMPTY),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        Box(
+            modifier = Modifier.size(176.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(144.dp)
+                    .alpha(glowAlpha)
+                    .background(
+                        Brush.radialGradient(
+                            colors = listOf(
+                                KelinColor.accent.copy(alpha = 0.2f),
+                                Color.Transparent,
+                            ),
+                        ),
+                        shape = CircleShape,
+                    ),
+            )
+            DashedOrbitRing(
+                diameter = 164.dp,
+                color = KelinColor.accent.copy(alpha = 0.25f),
+                dash = floatArrayOf(8f, 16f),
+                modifier = Modifier.rotate(outerAngle),
+            )
+            DashedOrbitRing(
+                diameter = 132.dp,
+                color = KelinColor.accentCold.copy(alpha = 0.2f),
+                dash = floatArrayOf(4f, 20f),
+                modifier = Modifier.rotate(innerAngle),
+            )
+            Box(
+                modifier = Modifier
+                    .size(96.dp)
+                    .clip(CircleShape)
+                    .background(KelinColor.surfacePrimary),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(64.dp)
+                        .clip(CircleShape)
+                        .background(KelinColor.accentSurface),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "✦",
+                        color = KelinColor.accent,
+                        fontSize = KelinTypography.largeTitle.size,
+                    )
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .offset(x = 28.dp, y = (-40).dp)
+                    .size(8.dp)
+                    .alpha(glowAlpha)
+                    .background(KelinColor.accentCold, CircleShape),
+            )
+            Box(
+                modifier = Modifier
+                    .offset(x = (-42).dp, y = 34.dp)
+                    .size(6.dp)
+                    .background(KelinColor.accentWarm.copy(alpha = 0.75f), CircleShape),
+            )
+        }
+
         Text(
-            text = label,
-            color = fg,
-            fontSize = KelinTypography.label.size,
-            lineHeight = KelinTypography.label.lineHeight,
+            text = AskPresentation.EMPTY_HOME_TITLE,
+            color = KelinColor.textPrimary,
+            fontSize = KelinTypography.cardTitle.size,
+            fontWeight = FontWeight.Medium,
+        )
+        Text(
+            text = "还没问过。点提问，去找有这门本事的精灵。",
+            color = KelinColor.textSecondary,
+            fontSize = KelinTypography.secondary.size,
+            lineHeight = KelinTypography.secondary.lineHeight,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+@Composable
+internal fun AskSpiritSeedVisual(modifier: Modifier = Modifier) {
+    val infinite = rememberInfiniteTransition(label = "ask_spirit_seed")
+    val outerAngle by infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 18000, easing = LinearEasing),
+        ),
+        label = "seed_outer",
+    )
+    val innerAngle by infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = -360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 24000, easing = LinearEasing),
+        ),
+        label = "seed_inner",
+    )
+    val coreAlpha by infinite.animateFloat(
+        initialValue = 1f,
+        targetValue = 0.45f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1600),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "seed_core",
+    )
+
+    Box(
+        modifier = modifier.size(120.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(120.dp)
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(
+                            KelinColor.accent.copy(alpha = 0.22f),
+                            KelinColor.accentSurface.copy(alpha = 0.35f),
+                            Color.Transparent,
+                        ),
+                    ),
+                    shape = CircleShape,
+                ),
+        )
+        DashedOrbitRing(
+            diameter = 104.dp,
+            color = KelinColor.accent.copy(alpha = 0.22f),
+            dash = floatArrayOf(8f, 16f),
+            modifier = Modifier.rotate(outerAngle),
+        )
+        DashedOrbitRing(
+            diameter = 88.dp,
+            color = KelinColor.primaryTint.copy(alpha = 0.16f),
+            dash = floatArrayOf(4f, 12f),
+            modifier = Modifier.rotate(innerAngle),
+        )
+        Box(
+            modifier = Modifier
+                .size(80.dp)
+                .clip(CircleShape)
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            KelinColor.accentSurface.copy(alpha = 0.5f),
+                            KelinColor.surfacePrimary,
+                            KelinColor.backgroundEdge,
+                        ),
+                    ),
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .background(KelinColor.accent.copy(alpha = 0.25f), CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(width = 16.dp, height = 20.dp)
+                        .alpha(coreAlpha)
+                        .clip(CircleShape)
+                        .background(KelinColor.primaryTint),
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .offset(x = 18.dp, y = (-14).dp)
+                    .size(6.dp)
+                    .background(KelinColor.textPrimary.copy(alpha = 0.7f), CircleShape),
+            )
+        }
+    }
+}
+
+@Composable
+internal fun DashedOrbitRing(
+    diameter: Dp,
+    color: Color,
+    dash: FloatArray,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier.size(diameter)) {
+        drawCircle(
+            color = color,
+            style = Stroke(
+                width = 1.dp.toPx(),
+                pathEffect = PathEffect.dashPathEffect(dash, 0f),
+            ),
         )
     }
 }
@@ -271,7 +583,7 @@ internal fun AskPrimaryButton(
     Button(
         onClick = onClick,
         enabled = enabled,
-        shape = RoundedCornerShape(KelinRadius.standard),
+        shape = RoundedCornerShape(KelinRadius.small),
         colors = ButtonDefaults.buttonColors(
             containerColor = KelinColor.accent,
             contentColor = KelinColor.textPrimary,
@@ -280,30 +592,33 @@ internal fun AskPrimaryButton(
         ),
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = KelinSize.primaryButtonHeight),
+            .height(KelinSize.primaryButtonHeight),
     ) {
-        Text(text = text, fontSize = KelinTypography.body.size)
+        Text(
+            text = text,
+            fontSize = KelinTypography.cardTitle.size,
+            lineHeight = KelinTypography.cardTitle.lineHeight,
+            fontWeight = FontWeight.Medium,
+        )
     }
 }
 
 @Composable
 internal fun AskSecondaryButton(
     text: String,
-    enabled: Boolean = true,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     OutlinedButton(
         onClick = onClick,
-        enabled = enabled,
-        shape = RoundedCornerShape(KelinRadius.standard),
+        shape = RoundedCornerShape(KelinRadius.small),
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = KelinSize.secondaryButtonHeight),
+            .height(KelinSize.secondaryButtonHeight),
     ) {
         Text(
             text = text,
-            color = if (enabled) KelinColor.textPrimary else KelinColor.textSecondary,
+            color = KelinColor.textPrimary,
             fontSize = KelinTypography.body.size,
         )
     }
@@ -322,7 +637,7 @@ internal fun AskSpiritGateScreen(
                 .background(KelinColor.backgroundBase)
                 .padding(horizontal = KelinSpacing.pageHorizontal)
                 .testTag(AskTags.SPIRIT_GATE),
-            verticalArrangement = Arrangement.spacedBy(KelinSpacing.compact, Alignment.CenterVertically),
+            verticalArrangement = Arrangement.spacedBy(KelinSpacing.standard, Alignment.CenterVertically),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
@@ -339,7 +654,7 @@ internal fun AskSpiritGateScreen(
             )
             Spacer(modifier = Modifier.height(KelinSpacing.small))
             AskPrimaryButton(
-                text = copy.recoveryActionTitle ?: "开始孵化",
+                text = copy.actionTitle,
                 enabled = true,
                 onClick = onStartHatch,
             )

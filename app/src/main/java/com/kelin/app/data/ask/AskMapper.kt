@@ -30,12 +30,12 @@ import java.util.UUID
 
 object AskMapper {
     fun toDomain(dto: AskSpiritPublicProfileDto): AskPublicProfile {
-        val displayName = dto.displayName.trim()
+        val displayName = dto.displayName?.trim().orEmpty()
         return AskPublicProfile(
             id = UUID.fromString(dto.id),
             name = if (displayName.isEmpty()) dto.name else displayName,
             helpCount = dto.helpCount,
-            avatarUrl = dto.avatarUrl,
+            avatarUrl = dto.avatarUrl.orEmpty(),
             skills = dto.skills.map { skill ->
                 AskPublicSkill(title = skill.title, rankName = skill.rankName?.wireName())
             },

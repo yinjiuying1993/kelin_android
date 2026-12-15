@@ -1,6 +1,5 @@
 package com.kelin.app.feature.ask
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -13,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -35,15 +35,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.kelin.app.core.error.AppError
+import com.kelin.app.domain.model.AskHistoryFilter
 import com.kelin.app.domain.rules.AskRatingChoice
-import com.kelin.app.ui.components.KelinRemoteImage
 import com.kelin.app.ui.theme.KelinColor
 import com.kelin.app.ui.theme.KelinConstrainedContentWidth
 import com.kelin.app.ui.theme.KelinRadius
@@ -90,11 +92,14 @@ internal fun AskAllQuestionsScreen(
     val loadError = model.loadError
     val activeFilter = model.filter
 
-    KelinConstrainedContentWidth(modifier = modifier.fillMaxSize()) {
+    KelinConstrainedContentWidth(
+        modifier = modifier
+            .fillMaxSize()
+            .background(KelinColor.backgroundBase),
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(KelinColor.backgroundBase)
                 .testTag(AskTags.ALL_QUESTIONS_SCREEN),
         ) {
             AskPageHeader(title = "全部问答", onBack = onBack)
@@ -102,16 +107,38 @@ internal fun AskAllQuestionsScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = KelinSpacing.pageHorizontal, vertical = KelinSpacing.small),
-                horizontalArrangement = Arrangement.spacedBy(KelinSpacing.small),
+                    .padding(horizontal = KelinSpacing.pageHorizontal, vertical = 10.dp),
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = "全部问答",
+                    color = KelinColor.textPrimary,
+                    fontSize = KelinTypography.pageTitle.size,
+                    fontWeight = FontWeight.Medium,
+                )
+                Text(
+                    text = "已加载 ${items.size} 条求教沉思",
+                    color = KelinColor.textSecondary,
+                    fontSize = KelinTypography.label.size,
+                    modifier = Modifier.padding(bottom = 2.dp),
+                )
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = KelinSpacing.pageHorizontal)
+                    .padding(bottom = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 AskPresentation.filterOptions.forEach { option ->
                     val selected = activeFilter == option.filter
-                    Box(
+                    Row(
                         modifier = Modifier
-                            .heightIn(min = KelinSize.filterChipHeight)
-                            .clip(RoundedCornerShape(KelinRadius.small))
-                            .background(if (selected) KelinColor.accent else KelinColor.surfacePrimary)
+                            .height(KelinSize.filterChipHeight)
+                            .clip(CircleShape)
+                            .background(if (selected) KelinColor.accentSurface else KelinColor.surfacePrimary)
                             .clickable(role = Role.Button) {
                                 if (activeFilter == option.filter || isLoading) return@clickable
                                 coroutineScope.launch {
@@ -122,14 +149,22 @@ internal fun AskAllQuestionsScreen(
                                     revision += 1
                                 }
                             }
-                            .padding(horizontal = KelinSpacing.compact, vertical = KelinSpacing.xSmall)
+                            .padding(horizontal = 12.dp)
                             .testTag("ask_filter_${option.filter.name.lowercase()}"),
-                        contentAlignment = Alignment.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
+                        if (selected && option.filter == AskHistoryFilter.ALL) {
+                            Box(
+                                modifier = Modifier
+                                    .size(6.dp)
+                                    .background(KelinColor.accent, CircleShape),
+                            )
+                        }
                         Text(
                             text = option.label,
-                            color = if (selected) KelinColor.textPrimary else KelinColor.textSecondary,
-                            fontSize = KelinTypography.secondary.size,
+                            color = if (selected) KelinColor.accent else KelinColor.textSecondary,
+                            fontSize = KelinTypography.label.size,
                         )
                     }
                 }
@@ -146,7 +181,9 @@ internal fun AskAllQuestionsScreen(
             when {
                 isLoading && items.isEmpty() -> {
                     Box(
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
                         contentAlignment = Alignment.Center,
                     ) {
                         CircularProgressIndicator(color = KelinColor.accent)
@@ -154,7 +191,10 @@ internal fun AskAllQuestionsScreen(
                 }
                 items.isEmpty() && loadError == null -> {
                     Box(
-                        modifier = Modifier.weight(1f).fillMaxWidth().padding(KelinSpacing.section),
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .padding(KelinSpacing.section),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
@@ -170,7 +210,7 @@ internal fun AskAllQuestionsScreen(
                             .weight(1f)
                             .fillMaxWidth()
                             .padding(horizontal = KelinSpacing.pageHorizontal),
-                        verticalArrangement = Arrangement.spacedBy(KelinSpacing.compact),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         itemsIndexed(items, key = { index, item -> "${item.id}_$index" }) { index, summary ->
                             val card = AskPresentation.card(summary)
@@ -180,7 +220,9 @@ internal fun AskAllQuestionsScreen(
                                 onOpenSpirit = onOpenSpiritProfile,
                                 onOpenReview = if (!card.isRated) {
                                     { onOpenReview(card.id) }
-                                } else null,
+                                } else {
+                                    null
+                                },
                             )
                             if (index == items.lastIndex && model.hasMore && !isLoadingMore && !isOffline) {
                                 LaunchedEffect(items.size, model.nextCursor) {
@@ -196,7 +238,9 @@ internal fun AskAllQuestionsScreen(
                         if (model.hasMore) {
                             item(key = "load_more") {
                                 Box(
-                                    modifier = Modifier.fillMaxWidth().padding(vertical = KelinSpacing.compact),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = KelinSpacing.compact),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     if (isLoadingMore) {
@@ -214,15 +258,34 @@ internal fun AskAllQuestionsScreen(
                                                 }
                                             },
                                         ) {
-                                            Text("加载更多", color = KelinColor.primaryTint)
+                                            Text("加载更多", color = KelinColor.accent)
                                         }
                                     }
                                 }
                             }
                         }
 
-                        item(key = "footer_space") {
-                            Spacer(modifier = Modifier.height(KelinSpacing.section))
+                        item(key = "footer_note") {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 24.dp, bottom = KelinSpacing.section),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(width = 32.dp, height = 4.dp)
+                                        .clip(CircleShape)
+                                        .background(KelinColor.surfaceSecondary),
+                                )
+                                Text(
+                                    text = "点击任意记录进入提问详情 · 仅展示由通晓本事的精灵接纳解答的往期记录",
+                                    color = KelinColor.textSecondary.copy(alpha = 0.7f),
+                                    fontSize = KelinTypography.label.size,
+                                    textAlign = TextAlign.Center,
+                                )
+                            }
                         }
                     }
                 }
@@ -268,19 +331,24 @@ internal fun AskReviewScreen(
     val lockedRating = model.lockedRating
     val submitError = model.submitError
 
-    KelinConstrainedContentWidth(modifier = modifier.fillMaxSize()) {
+    KelinConstrainedContentWidth(
+        modifier = modifier
+            .fillMaxSize()
+            .background(KelinColor.backgroundBase),
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(KelinColor.backgroundBase)
                 .testTag(AskTags.REVIEW_SCREEN),
         ) {
-            AskPageHeader(title = "评价这次问艺", onBack = onBack)
+            AskPageHeader(title = "评价", onBack = onBack)
 
             when {
                 isLoading && question == null -> {
                     Box(
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
                         contentAlignment = Alignment.Center,
                     ) {
                         CircularProgressIndicator(color = KelinColor.accent)
@@ -299,7 +367,9 @@ internal fun AskReviewScreen(
                                 error = submitError,
                                 onRetry = if (submitError != AppError.NotFound) {
                                     { retryTick += 1 }
-                                } else null,
+                                } else {
+                                    null
+                                },
                             )
                         } else if (model.statusMessage != null) {
                             Text(
@@ -318,28 +388,82 @@ internal fun AskReviewScreen(
                             .fillMaxWidth()
                             .verticalScroll(rememberScrollState())
                             .padding(horizontal = KelinSpacing.pageHorizontal)
-                            .padding(top = KelinSpacing.compact, bottom = KelinSpacing.section),
-                        verticalArrangement = Arrangement.spacedBy(KelinSpacing.standard),
+                            .padding(top = KelinSpacing.section, bottom = KelinSpacing.standard),
+                        verticalArrangement = Arrangement.spacedBy(KelinSpacing.section),
                     ) {
-                        Column(
+                        // Snapshot card matching iOS AskReviewView
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(KelinRadius.standard))
-                                .background(KelinColor.surfacePrimary)
-                                .padding(KelinSpacing.standard),
-                            verticalArrangement = Arrangement.spacedBy(KelinSpacing.xSmall),
+                                .background(KelinColor.surfacePrimary),
                         ) {
-                            Text(
-                                text = AskPresentation.spiritMetaLine(question.spiritName, question.official, question.rankName),
-                                color = KelinColor.textSecondary,
-                                fontSize = KelinTypography.secondary.size,
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .offset(x = 24.dp, y = 24.dp)
+                                    .size(96.dp)
+                                    .background(
+                                        Brush.radialGradient(
+                                            colors = listOf(
+                                                KelinColor.accent.copy(alpha = 0.14f),
+                                                Color.Transparent,
+                                            ),
+                                        ),
+                                        shape = CircleShape,
+                                    ),
                             )
-                            Text(
-                                text = question.question,
-                                color = KelinColor.textPrimary,
-                                fontSize = KelinTypography.body.size,
-                                lineHeight = KelinTypography.body.lineHeight,
-                            )
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(KelinSpacing.standard),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = "提问摘要",
+                                        color = KelinColor.accentWarm,
+                                        fontSize = KelinTypography.label.size,
+                                    )
+                                    Spacer(Modifier.weight(1f))
+                                    Text(
+                                        text = if (lockedRating != null) "已归档" else "解答完毕 · 待心契归档",
+                                        color = KelinColor.textSecondary,
+                                        fontSize = KelinTypography.label.size,
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(KelinColor.surfaceSecondary)
+                                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                                    )
+                                }
+                                Text(
+                                    text = "「${question.question}」",
+                                    color = KelinColor.textPrimary,
+                                    fontSize = KelinTypography.body.size,
+                                    lineHeight = KelinTypography.body.lineHeight,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                val meta = buildString {
+                                    append(question.spiritName)
+                                    if (!question.skillTitle.isNullOrBlank()) {
+                                        append(" · 《${question.skillTitle}》")
+                                    }
+                                    question.rankName?.takeIf { it.isNotBlank() }?.let {
+                                        append(" · $it")
+                                    }
+                                }
+                                Text(
+                                    text = meta,
+                                    color = KelinColor.textSecondary,
+                                    fontSize = KelinTypography.secondary.size,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         }
 
                         if (submitError != null) {
@@ -347,92 +471,151 @@ internal fun AskReviewScreen(
                         }
 
                         if (lockedRating != null) {
-                            Column(
+                            Text(
+                                text = "本次评价已归档为「$lockedRating」",
+                                color = KelinColor.textSecondary,
+                                fontSize = KelinTypography.secondary.size,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(KelinRadius.standard))
-                                    .background(KelinColor.surfaceSecondary)
+                                    .clip(RoundedCornerShape(KelinRadius.small))
+                                    .background(KelinColor.surfaceSecondary.copy(alpha = 0.6f))
                                     .padding(KelinSpacing.standard),
-                                verticalArrangement = Arrangement.spacedBy(KelinSpacing.xSmall),
-                            ) {
+                            )
+                        }
+
+                        Column(verticalArrangement = Arrangement.spacedBy(KelinSpacing.standard)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(
+                                        text = "对${question.spiritName}的解答满意吗？",
+                                        color = KelinColor.textPrimary,
+                                        fontSize = KelinTypography.cardTitle.size,
+                                        fontWeight = FontWeight.Medium,
+                                    )
+                                    if (lockedRating == null) {
+                                        Text(
+                                            text = "*",
+                                            color = KelinColor.danger,
+                                            fontSize = KelinTypography.label.size,
+                                        )
+                                    }
+                                }
                                 Text(
-                                    text = "已评价：$lockedRating",
-                                    color = KelinColor.success,
-                                    fontSize = KelinTypography.cardTitle.size,
-                                )
-                                Text(
-                                    text = "评价提交后已锁定，不可重复修改。",
+                                    text = "评价将记入精灵历练，一次提问仅可评价一次",
                                     color = KelinColor.textSecondary,
                                     fontSize = KelinTypography.secondary.size,
                                 )
                             }
-                        }
 
-                        Text(
-                            text = "这次回答对你有帮助吗？",
-                            color = KelinColor.textPrimary,
-                            fontSize = KelinTypography.cardTitle.size,
-                        )
-
-                        AskRatingChoice.entries.forEach { choice ->
-                            val selected = model.selection == choice
-                            val enabled = lockedRating == null && !isSubmitting
+                            // Horizontal 3-choice rating row matching iOS AskReviewView
                             Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = KelinSize.settingsRowHeight)
-                                    .clip(RoundedCornerShape(KelinRadius.standard))
-                                    .background(if (selected) KelinColor.accentSurface else KelinColor.surfacePrimary)
-                                    .border(
-                                        width = 1.dp,
-                                        color = if (selected) KelinColor.accent else KelinColor.borderSubtle,
-                                        shape = RoundedCornerShape(KelinRadius.standard),
-                                    )
-                                    .clickable(enabled = enabled, role = Role.RadioButton) {
-                                        model.selection = choice
-                                        revision += 1
-                                    }
-                                    .padding(horizontal = KelinSpacing.standard)
-                                    .testTag("ask_rating_${choice.name.lowercase()}"),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Text(
-                                    text = choice.wireName,
-                                    color = KelinColor.textPrimary,
-                                    fontSize = KelinTypography.body.size,
-                                )
-                                if (selected) {
-                                    Text(
-                                        text = if (lockedRating != null) "已锁定" else "已选",
-                                        color = KelinColor.primaryTint,
-                                        fontSize = KelinTypography.label.size,
-                                    )
+                                AskRatingChoice.entries.forEach { choice ->
+                                    val selected = model.selection == choice
+                                    val enabled = lockedRating == null && !isSubmitting
+                                    val iconText = when (choice) {
+                                        AskRatingChoice.UNSATISFIED -> "○"
+                                        AskRatingChoice.SATISFIED -> "◉"
+                                        AskRatingChoice.VERY_SATISFIED -> "★"
+                                    }
+                                    val iconColor = when {
+                                        !selected -> KelinColor.textSecondary
+                                        choice == AskRatingChoice.VERY_SATISFIED -> KelinColor.accentWarm
+                                        choice == AskRatingChoice.SATISFIED -> KelinColor.accent
+                                        else -> KelinColor.textPrimary
+                                    }
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(80.dp)
+                                            .clip(RoundedCornerShape(KelinRadius.small))
+                                            .background(if (selected) KelinColor.accentSurface else KelinColor.surfaceSecondary)
+                                            .then(
+                                                if (selected) {
+                                                    Modifier.border(
+                                                        1.dp,
+                                                        KelinColor.accent.copy(alpha = 0.45f),
+                                                        RoundedCornerShape(KelinRadius.small),
+                                                    )
+                                                } else {
+                                                    Modifier
+                                                },
+                                            )
+                                            .clickable(enabled = enabled, role = Role.RadioButton) {
+                                                model.selection = choice
+                                                revision += 1
+                                            }
+                                            .testTag("ask_rating_${choice.name.lowercase()}"),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+                                    ) {
+                                        Text(
+                                            text = iconText,
+                                            color = iconColor,
+                                            fontSize = KelinTypography.pageTitle.size,
+                                        )
+                                        Text(
+                                            text = choice.wireName,
+                                            color = if (selected) KelinColor.textPrimary else KelinColor.textSecondary,
+                                            fontSize = KelinTypography.label.size,
+                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                        )
+                                    }
                                 }
                             }
                         }
+                    }
 
-                        if (lockedRating == null) {
-                            AskPrimaryButton(
-                                text = if (isSubmitting) "正在提交评价…" else "提交评价",
-                                enabled = model.canSubmit && !isSubmitting,
-                                onClick = {
-                                    if (isSubmitting) return@AskPrimaryButton
-                                    coroutineScope.launch {
-                                        isSubmitting = true
-                                        try {
-                                            model.isOffline = isOffline
-                                            model.submit()
-                                        } finally {
-                                            isSubmitting = false
-                                            revision += 1
+                    // Bottom sticky submit block matching iOS AskReviewView
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(KelinColor.backgroundBase),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(1.dp)
+                                .background(Color.White.copy(alpha = 0.06f)),
+                        )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = KelinSpacing.pageHorizontal)
+                                .padding(top = 8.dp, bottom = KelinSpacing.standard),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            if (lockedRating == null) {
+                                AskPrimaryButton(
+                                    text = if (isSubmitting) "正在归档契约…" else "提交并结束本次答疑",
+                                    enabled = model.canSubmit && !isSubmitting,
+                                    onClick = {
+                                        if (isSubmitting) return@AskPrimaryButton
+                                        coroutineScope.launch {
+                                            isSubmitting = true
+                                            try {
+                                                model.isOffline = isOffline
+                                                model.submit()
+                                            } finally {
+                                                isSubmitting = false
+                                                revision += 1
+                                            }
                                         }
-                                    }
-                                },
-                                modifier = Modifier.testTag(AskTags.REVIEW_SUBMIT),
+                                    },
+                                    modifier = Modifier.testTag(AskTags.REVIEW_SUBMIT),
+                                )
+                            } else {
+                                AskSecondaryButton(text = "返回问艺", onClick = onBack)
+                            }
+                            Text(
+                                text = "提交后本次对话将收录至全部问答历史，不再支持继续追问",
+                                color = KelinColor.textSecondary,
+                                fontSize = KelinTypography.label.size,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth(),
                             )
-                        } else {
-                            AskSecondaryButton(text = "返回", onClick = onBack)
                         }
                     }
                 }
@@ -478,19 +661,24 @@ internal fun AskSpiritProfileScreen(
     val profile = model.profile
     val loadError = model.loadError
 
-    KelinConstrainedContentWidth(modifier = modifier.fillMaxSize()) {
+    KelinConstrainedContentWidth(
+        modifier = modifier
+            .fillMaxSize()
+            .background(KelinColor.backgroundBase),
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(KelinColor.backgroundBase)
                 .testTag(AskTags.SPIRIT_PROFILE_SCREEN),
         ) {
-            AskPageHeader(title = profile?.name ?: spiritName, onBack = onBack)
+            AskPageHeader(title = "精灵详情", onBack = onBack)
 
             when {
                 isLoading && profile == null -> {
                     Box(
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
                         contentAlignment = Alignment.Center,
                     ) {
                         CircularProgressIndicator(color = KelinColor.accent)
@@ -509,7 +697,9 @@ internal fun AskSpiritProfileScreen(
                                 error = loadError,
                                 onRetry = if (loadError != AppError.NotFound) {
                                     { retryTick += 1 }
-                                } else null,
+                                } else {
+                                    null
+                                },
                             )
                         }
                         AskSecondaryButton(text = "返回", onClick = onBack)
@@ -522,170 +712,183 @@ internal fun AskSpiritProfileScreen(
                             .fillMaxWidth()
                             .verticalScroll(rememberScrollState())
                             .padding(horizontal = KelinSpacing.pageHorizontal)
-                            .padding(top = KelinSpacing.compact, bottom = KelinSpacing.section),
-                        verticalArrangement = Arrangement.spacedBy(KelinSpacing.standard),
+                            .padding(bottom = KelinSpacing.section),
+                        horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(KelinRadius.large))
-                                .background(KelinColor.surfacePrimary)
-                                .border(1.dp, KelinColor.borderSubtle, RoundedCornerShape(KelinRadius.large))
-                                .padding(KelinSpacing.standard),
-                            verticalArrangement = Arrangement.spacedBy(KelinSpacing.small),
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(KelinSpacing.standard),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                AskSpiritProfileAvatar(
-                                    avatarUrl = profile.avatarUrl,
-                                    spiritName = profile.name,
-                                )
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(KelinSpacing.xSmall),
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Text(
-                                            text = profile.name,
-                                            color = KelinColor.textPrimary,
-                                            fontSize = KelinTypography.pageTitle.size,
-                                            lineHeight = KelinTypography.pageTitle.lineHeight,
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                        if (official) {
-                                            AskStatusBadge(label = "官方精灵", isRated = true)
-                                        }
-                                    }
-                                    Text(
-                                        text = "已帮助 ${profile.helpCount} 次",
-                                        color = KelinColor.textSecondary,
-                                        fontSize = KelinTypography.secondary.size,
-                                    )
-                                }
-                            }
-                            if (model.showsChatButton) {
-                                AskPrimaryButton(
-                                    text = "和它私聊",
-                                    enabled = !isOffline,
-                                    onClick = {
-                                        if (onOpenSpiritChat != null) {
-                                            onOpenSpiritChat(profile.id, profile.name)
-                                        } else {
-                                            chatNotice = AskPresentation.SPIRIT_CHAT_UNAVAILABLE
-                                        }
-                                    },
-                                    modifier = Modifier.testTag(AskTags.SPIRIT_CHAT_BUTTON),
-                                )
-                                chatNotice?.let { notice ->
-                                    Text(
-                                        text = notice,
-                                        color = KelinColor.textSecondary,
-                                        fontSize = KelinTypography.secondary.size,
-                                    )
-                                }
-                            }
-                        }
+                        // Hero section matching iOS AskSpiritDetailView
+                        Spacer(Modifier.height(12.dp))
+                        AskSpiritSeedVisual()
+                        Spacer(Modifier.height(20.dp))
 
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                text = profile.name,
+                                color = KelinColor.textPrimary,
+                                fontSize = KelinTypography.largeTitle.size,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                text = "✦",
+                                color = KelinColor.accent,
+                                fontSize = KelinTypography.cardTitle.size,
+                            )
+                        }
+                        Spacer(Modifier.height(4.dp))
                         Text(
-                            text = "公开技能",
+                            text = if (official) "官方精灵" else "通晓本事的寄灵",
                             color = KelinColor.textSecondary,
                             fontSize = KelinTypography.secondary.size,
                         )
 
-                        if (profile.skills.isEmpty()) {
-                            Text(
-                                text = "暂未公开技能。",
-                                color = KelinColor.textSecondary,
-                                fontSize = KelinTypography.body.size,
+                        Spacer(Modifier.height(14.dp))
+                        Row(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(KelinColor.surfaceSecondary)
+                                .padding(horizontal = 12.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(6.dp)
+                                    .background(KelinColor.accent, CircleShape),
                             )
-                        } else {
-                            profile.skills.forEach { skill ->
-                                Row(
+                            Text(
+                                text = "帮过 ${profile.helpCount} 次",
+                                color = KelinColor.textPrimary,
+                                fontSize = KelinTypography.label.size,
+                            )
+                        }
+
+                        // Public skills section
+                        Spacer(Modifier.height(24.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(width = 4.dp, height = 14.dp)
+                                        .clip(RoundedCornerShape(2.dp))
+                                        .background(KelinColor.accent),
+                                )
+                                Text(
+                                    text = "公开技能",
+                                    color = KelinColor.textPrimary,
+                                    fontSize = KelinTypography.cardTitle.size,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                            }
+                            Spacer(Modifier.weight(1f))
+                            Text(
+                                text = "${profile.skills.size} 项已就绪",
+                                color = KelinColor.textSecondary,
+                                fontSize = KelinTypography.label.size,
+                            )
+                        }
+
+                        Spacer(Modifier.height(12.dp))
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            if (profile.skills.isEmpty()) {
+                                Text(
+                                    text = "还没有对外的本事",
+                                    color = KelinColor.textSecondary,
+                                    fontSize = KelinTypography.body.size,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(KelinRadius.standard))
                                         .background(KelinColor.surfacePrimary)
                                         .padding(KelinSpacing.standard),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        text = skill.title,
-                                        color = KelinColor.textPrimary,
-                                        fontSize = KelinTypography.body.size,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    skill.rankName?.let { rank ->
+                                )
+                            } else {
+                                profile.skills.forEach { skill ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(KelinRadius.standard))
+                                            .background(KelinColor.surfacePrimary)
+                                            .padding(KelinSpacing.standard),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(32.dp)
+                                                .clip(CircleShape)
+                                                .background(KelinColor.accentSurface),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Text(
+                                                text = "艺",
+                                                color = KelinColor.accentCold,
+                                                fontSize = KelinTypography.secondary.size,
+                                                fontWeight = FontWeight.Medium,
+                                            )
+                                        }
                                         Text(
-                                            text = rank,
-                                            color = KelinColor.primaryTint,
-                                            fontSize = KelinTypography.label.size,
+                                            text = skill.title,
+                                            color = KelinColor.textPrimary,
+                                            fontSize = KelinTypography.cardTitle.size,
+                                            fontWeight = FontWeight.Medium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f),
                                         )
+                                        skill.rankName?.takeIf { it.isNotBlank() }?.let { rank ->
+                                            Text(
+                                                text = rank,
+                                                color = KelinColor.accentWarm,
+                                                fontSize = KelinTypography.label.size,
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(4.dp))
+                                                    .background(KelinColor.accentSurface)
+                                                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                                            )
+                                        }
                                     }
                                 }
+                            }
+                        }
+
+                        if (model.showsChatButton) {
+                            Spacer(Modifier.height(KelinSpacing.largeSection))
+                            AskPrimaryButton(
+                                text = "对话",
+                                enabled = !isOffline,
+                                onClick = {
+                                    if (onOpenSpiritChat != null) {
+                                        onOpenSpiritChat(profile.id, profile.name)
+                                    } else {
+                                        chatNotice = AskPresentation.SPIRIT_CHAT_UNAVAILABLE
+                                    }
+                                },
+                                modifier = Modifier.testTag(AskTags.SPIRIT_CHAT_BUTTON),
+                            )
+                            chatNotice?.let { notice ->
+                                Spacer(Modifier.height(8.dp))
+                                Text(
+                                    text = notice,
+                                    color = KelinColor.textSecondary,
+                                    fontSize = KelinTypography.secondary.size,
+                                )
                             }
                         }
                     }
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun AskSpiritProfileAvatar(
-    avatarUrl: String?,
-    spiritName: String,
-    modifier: Modifier = Modifier,
-) {
-    Box(
-        modifier = modifier
-            .size(64.dp)
-            .clip(CircleShape)
-            .background(KelinColor.surfaceSecondary)
-            .border(1.dp, KelinColor.accent.copy(alpha = 0.35f), CircleShape),
-        contentAlignment = Alignment.Center,
-    ) {
-        KelinRemoteImage(
-            url = avatarUrl,
-            contentDescription = "${spiritName}的头像",
-            modifier = Modifier.fillMaxSize(),
-            placeholder = {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                KelinColor.accent.copy(alpha = 0.45f),
-                                KelinColor.accentSurface.copy(alpha = 0.2f),
-                                Color.Transparent,
-                            ),
-                        ),
-                        radius = size.minDimension * 0.48f,
-                    )
-                    drawCircle(
-                        color = KelinColor.accentSurface,
-                        radius = size.minDimension * 0.28f,
-                        center = Offset(size.width * 0.5f, size.height * 0.52f),
-                    )
-                    drawCircle(
-                        color = Color.White,
-                        radius = 3.dp.toPx(),
-                        center = Offset(size.width * 0.41f, size.height * 0.49f),
-                    )
-                    drawCircle(
-                        color = Color.White,
-                        radius = 3.dp.toPx(),
-                        center = Offset(size.width * 0.59f, size.height * 0.49f),
-                    )
-                }
-            },
-        )
     }
 }
