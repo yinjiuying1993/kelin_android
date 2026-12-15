@@ -256,6 +256,11 @@ private fun ScopedRoomNavigation(
                             onBack = { navigation = navigation.back() },
                             onOpenHistory = { navigation = navigation.open(RoomRoute.Dock(RoomDockAction.HISTORY)) },
                             onReconnect = onRetry,
+                            spiritName = snapshot?.spirit?.name,
+                            onRecall = {
+                                scope.launch { roomController?.submitFoodRecall(isOffline = isOffline) }
+                            },
+                            onOpenSocial = { navigation = navigation.open(RoomRoute.Social) },
                             modifier = Modifier.fillMaxSize(),
                         )
                     } else {

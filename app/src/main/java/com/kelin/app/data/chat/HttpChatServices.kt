@@ -17,7 +17,7 @@ import com.kelin.app.domain.model.MessagesPage
 import com.kelin.app.domain.rules.ChatOutboundRules
 import java.util.UUID
 
-/** Transport verified against the Android fixtures; not installed in the live app graph. */
+/** Live HTTP transport for `/chat` and `/messages`. */
 internal class HttpChatServices(private val api: KelinApiClient) : ChatService, MessagesService {
     override suspend fun sendMessage(
         clientMessageId: UUID,
