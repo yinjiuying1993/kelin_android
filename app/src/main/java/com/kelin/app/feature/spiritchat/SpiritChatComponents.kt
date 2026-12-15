@@ -52,6 +52,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.kelin.app.ui.components.KelinRemoteImage
 import com.kelin.app.ui.theme.KelinColor
 import com.kelin.app.ui.theme.KelinRadius
 import com.kelin.app.ui.theme.KelinTypography
@@ -60,8 +61,7 @@ import kotlin.math.roundToInt
 
 /**
  * Circular spirit avatar matching iOS `SpiritChatAvatar`.
- * Remote `avatarUrl` image loading is deferred until Coil is introduced; renders the
- * iOS twin-eye spirit placeholder in the meantime.
+ * Loads remote `avatarUrl` via [KelinRemoteImage] and falls back to the iOS twin-eye placeholder.
  */
 @Composable
 internal fun SpiritChatAvatar(
@@ -71,39 +71,43 @@ internal fun SpiritChatAvatar(
     size: Dp = 48.dp,
     showUnreadDot: Boolean = false,
 ) {
-    // Keep parameter referenced for future Coil remote-image wiring without lint warning.
-    @Suppress("UNUSED_VARIABLE")
-    val pendingRemoteUrl = avatarUrl
-
     val eyeDiameter = if (size > 36.dp) 5.dp else 3.dp
     val eyeSpacing = if (size > 36.dp) 8.dp else 4.dp
 
     Box(modifier = modifier.size(size)) {
-        Box(
+        KelinRemoteImage(
+            url = avatarUrl,
+            contentDescription = null,
             modifier = Modifier
                 .size(size)
-                .clip(CircleShape)
-                .background(if (highlighted) KelinColor.accentSurface else KelinColor.surfaceSecondary),
-            contentAlignment = Alignment.Center,
-        ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(eyeSpacing),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+                .clip(CircleShape),
+            placeholder = {
                 Box(
                     modifier = Modifier
-                        .size(eyeDiameter)
-                        .clip(CircleShape)
-                        .background(Color.White),
-                )
-                Box(
-                    modifier = Modifier
-                        .size(eyeDiameter)
-                        .clip(CircleShape)
-                        .background(Color.White),
-                )
-            }
-        }
+                        .size(size)
+                        .background(if (highlighted) KelinColor.accentSurface else KelinColor.surfaceSecondary),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(eyeSpacing),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(eyeDiameter)
+                                .clip(CircleShape)
+                                .background(Color.White),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(eyeDiameter)
+                                .clip(CircleShape)
+                                .background(Color.White),
+                        )
+                    }
+                }
+            },
+        )
         if (showUnreadDot) {
             Box(
                 modifier = Modifier

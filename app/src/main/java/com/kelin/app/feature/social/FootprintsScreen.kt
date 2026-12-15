@@ -62,6 +62,7 @@ import com.kelin.app.domain.model.VisitCardDetail
 import com.kelin.app.domain.model.VisitCardRow
 import com.kelin.app.domain.rules.VisitCardRules
 import com.kelin.app.feature.room.KelinScreenBackground
+import com.kelin.app.ui.components.KelinRemoteImage
 import com.kelin.app.ui.theme.KelinColor
 import com.kelin.app.ui.theme.KelinConstrainedContentWidth
 import com.kelin.app.ui.theme.KelinRadius
@@ -173,6 +174,7 @@ internal fun FootprintsScreen(
                     initialText = state.outgoingDraftText,
                     initialMedia = state.outgoingDraftMedia,
                     mediaHelper = mediaHelper,
+                    rewriteUrl = controller::rewriteMediaUrl,
                     isSaving = state.isSavingDraft,
                     bannerMessage = state.bannerMessage,
                     onBack = { subView = FootprintsSubView.MAIN },
@@ -199,6 +201,7 @@ internal fun FootprintsScreen(
                         ReplyCardEditor(
                             detail = detail,
                             mediaHelper = mediaHelper,
+                            rewriteUrl = controller::rewriteMediaUrl,
                             isSubmitting = state.isReplying,
                             bannerMessage = state.bannerMessage,
                             onBack = { subView = FootprintsSubView.MAIN },
@@ -674,8 +677,9 @@ private fun VisitCardRowItem(
         }
         if (card.imageUrl != null || card.imageKey != null) {
             VisitTokenRow(
+                imageUrl = rewriteUrl(card.imageUrl),
                 title = card.imageTitle?.takeIf { it.isNotBlank() } ?: "信物",
-                subtitle = card.imageCaption?.takeIf { it.isNotBlank() } ?: "远方配图（占位）",
+                subtitle = card.imageCaption?.takeIf { it.isNotBlank() } ?: "远方配图",
             )
         }
     }
@@ -733,6 +737,7 @@ private fun VisitVoiceMemoRow(
 
 @Composable
 private fun VisitTokenRow(
+    imageUrl: String?,
     title: String,
     subtitle: String,
 ) {
@@ -746,27 +751,35 @@ private fun VisitTokenRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Box(
+        KelinRemoteImage(
+            url = imageUrl,
+            contentDescription = title,
             modifier = Modifier
                 .size(44.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .background(
-                    Brush.linearGradient(
-                        listOf(
-                            KelinColor.accentCold.copy(alpha = 0.55f),
-                            KelinColor.accent.copy(alpha = 0.35f),
-                            KelinColor.surfaceSecondary,
+                .clip(RoundedCornerShape(8.dp)),
+            placeholder = {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.linearGradient(
+                                listOf(
+                                    KelinColor.accentCold.copy(alpha = 0.55f),
+                                    KelinColor.accent.copy(alpha = 0.35f),
+                                    KelinColor.surfaceSecondary,
+                                ),
+                            ),
                         ),
-                    ),
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = "◆",
-                color = KelinColor.textPrimary.copy(alpha = 0.9f),
-                fontSize = 16.sp,
-            )
-        }
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "◆",
+                        color = KelinColor.textPrimary.copy(alpha = 0.9f),
+                        fontSize = 16.sp,
+                    )
+                }
+            },
+        )
         Column(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -867,8 +880,9 @@ private fun VisitCardDetailPanel(
         }
         if (detail.row.imageUrl != null || detail.row.imageKey != null) {
             VisitTokenRow(
+                imageUrl = rewriteUrl(detail.row.imageUrl),
                 title = detail.row.imageTitle?.takeIf { it.isNotBlank() } ?: "信物",
-                subtitle = detail.row.imageCaption?.takeIf { it.isNotBlank() } ?: "远方配图（占位）",
+                subtitle = detail.row.imageCaption?.takeIf { it.isNotBlank() } ?: "远方配图",
             )
         }
         detail.reply?.let { reply ->
@@ -905,8 +919,9 @@ private fun VisitCardDetailPanel(
                 }
                 if (reply.imageUrl != null || reply.imageKey != null) {
                     VisitTokenRow(
+                        imageUrl = rewriteUrl(reply.imageUrl),
                         title = reply.imageTitle?.takeIf { it.isNotBlank() } ?: "回赠信物",
-                        subtitle = reply.imageCaption?.takeIf { it.isNotBlank() } ?: "远方配图（占位）",
+                        subtitle = reply.imageCaption?.takeIf { it.isNotBlank() } ?: "远方配图",
                     )
                 }
             }
@@ -922,6 +937,7 @@ private fun LetterCardEditor(
     initialText: String,
     initialMedia: OutgoingDraftMediaState,
     mediaHelper: FootprintsVoiceMediaHelper,
+    rewriteUrl: (String?) -> String?,
     isSaving: Boolean,
     bannerMessage: String?,
     onBack: () -> Unit,
@@ -946,6 +962,7 @@ private fun LetterCardEditor(
     var voiceMessage by remember { mutableStateOf<String?>(null) }
 
     var existingImageKey by remember(initialMedia.imageKey) { mutableStateOf(initialMedia.imageKey) }
+    var existingImageUrl by remember(initialMedia.imageUrl) { mutableStateOf(initialMedia.imageUrl) }
     var pickedPhotoJpeg by remember { mutableStateOf<ByteArray?>(null) }
     val pickedPhotoBitmap = remember(pickedPhotoJpeg) {
         pickedPhotoJpeg?.let(FootprintsImagePrep::decodeImageBitmap)
@@ -1356,7 +1373,14 @@ private fun LetterCardEditor(
                                 modifier = Modifier.fillMaxSize(),
                             )
                         } else {
-                            Text("◆", color = KelinColor.textPrimary.copy(alpha = 0.85f), fontSize = 18.sp)
+                            KelinRemoteImage(
+                                url = rewriteUrl(existingImageUrl),
+                                contentDescription = "已附剪影",
+                                modifier = Modifier.fillMaxSize(),
+                                placeholder = {
+                                    Text("◆", color = KelinColor.textPrimary.copy(alpha = 0.85f), fontSize = 18.sp)
+                                },
+                            )
                         }
                     }
 
@@ -1388,7 +1412,7 @@ private fun LetterCardEditor(
                             }
                             !existingImageKey.isNullOrBlank() -> {
                                 Text(
-                                    text = "已附着在卡背（远程占位）",
+                                    text = "已附着在卡背",
                                     color = KelinColor.accentCold,
                                     fontSize = KelinTypography.label.size,
                                 )
@@ -1430,6 +1454,7 @@ private fun LetterCardEditor(
                                     .clickable(role = Role.Button) {
                                         pickedPhotoJpeg = null
                                         existingImageKey = null
+                                        existingImageUrl = null
                                     }
                                     .padding(horizontal = 6.dp, vertical = 10.dp),
                             )
@@ -1539,6 +1564,7 @@ private fun LetterCardEditor(
 private fun ReplyCardEditor(
     detail: VisitCardDetail,
     mediaHelper: FootprintsVoiceMediaHelper,
+    rewriteUrl: (String?) -> String?,
     isSubmitting: Boolean,
     bannerMessage: String?,
     onBack: () -> Unit,
@@ -1559,6 +1585,7 @@ private fun ReplyCardEditor(
     var voiceMessage by remember { mutableStateOf<String?>(null) }
 
     var existingImageKey by remember(detail.row.id) { mutableStateOf(detail.reply?.imageKey) }
+    var existingImageUrl by remember(detail.row.id) { mutableStateOf(detail.reply?.imageUrl) }
     var pickedPhotoJpeg by remember(detail.row.id) { mutableStateOf<ByteArray?>(null) }
     val pickedPhotoBitmap = remember(pickedPhotoJpeg) {
         pickedPhotoJpeg?.let(FootprintsImagePrep::decodeImageBitmap)
@@ -1958,14 +1985,21 @@ private fun ReplyCardEditor(
                                     modifier = Modifier.fillMaxSize(),
                                 )
                             } else {
-                                Text("◆", color = KelinColor.accentWarm, fontSize = 16.sp)
+                                KelinRemoteImage(
+                                    url = rewriteUrl(existingImageUrl),
+                                    contentDescription = "回赠信物",
+                                    modifier = Modifier.fillMaxSize(),
+                                    placeholder = {
+                                        Text("◆", color = KelinColor.accentWarm, fontSize = 16.sp)
+                                    },
+                                )
                             }
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Text("回赠信物", color = KelinColor.textPrimary, fontSize = KelinTypography.secondary.size)
                             Text(
                                 text = pickedPhotoJpeg?.let { "信物.jpg · ${FootprintsImagePrep.formatByteLabel(it.size)}" }
-                                    ?: "已附信物（远程占位）",
+                                    ?: "已附信物",
                                 color = KelinColor.textSecondary,
                                 fontSize = KelinTypography.label.size,
                             )
@@ -1986,6 +2020,7 @@ private fun ReplyCardEditor(
                                 .clickable(role = Role.Button) {
                                     pickedPhotoJpeg = null
                                     existingImageKey = null
+                                    existingImageUrl = null
                                 }
                                 .padding(horizontal = 4.dp, vertical = 8.dp),
                         )

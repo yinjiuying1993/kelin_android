@@ -1,5 +1,6 @@
 package com.kelin.app.feature.ask
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -13,9 +14,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
@@ -32,11 +35,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.kelin.app.core.error.AppError
 import com.kelin.app.domain.rules.AskRatingChoice
+import com.kelin.app.ui.components.KelinRemoteImage
 import com.kelin.app.ui.theme.KelinColor
 import com.kelin.app.ui.theme.KelinConstrainedContentWidth
 import com.kelin.app.ui.theme.KelinRadius
@@ -529,24 +536,40 @@ internal fun AskSpiritProfileScreen(
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                                horizontalArrangement = Arrangement.spacedBy(KelinSpacing.standard),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text(
-                                    text = profile.name,
-                                    color = KelinColor.textPrimary,
-                                    fontSize = KelinTypography.pageTitle.size,
-                                    lineHeight = KelinTypography.pageTitle.lineHeight,
+                                AskSpiritProfileAvatar(
+                                    avatarUrl = profile.avatarUrl,
+                                    spiritName = profile.name,
                                 )
-                                if (official) {
-                                    AskStatusBadge(label = "官方精灵", isRated = true)
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(KelinSpacing.xSmall),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            text = profile.name,
+                                            color = KelinColor.textPrimary,
+                                            fontSize = KelinTypography.pageTitle.size,
+                                            lineHeight = KelinTypography.pageTitle.lineHeight,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        if (official) {
+                                            AskStatusBadge(label = "官方精灵", isRated = true)
+                                        }
+                                    }
+                                    Text(
+                                        text = "已帮助 ${profile.helpCount} 次",
+                                        color = KelinColor.textSecondary,
+                                        fontSize = KelinTypography.secondary.size,
+                                    )
                                 }
                             }
-                            Text(
-                                text = "已帮助 ${profile.helpCount} 次",
-                                color = KelinColor.textSecondary,
-                                fontSize = KelinTypography.secondary.size,
-                            )
                             if (model.showsChatButton) {
                                 AskPrimaryButton(
                                     text = "和它私聊",
@@ -613,5 +636,56 @@ internal fun AskSpiritProfileScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun AskSpiritProfileAvatar(
+    avatarUrl: String?,
+    spiritName: String,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .size(64.dp)
+            .clip(CircleShape)
+            .background(KelinColor.surfaceSecondary)
+            .border(1.dp, KelinColor.accent.copy(alpha = 0.35f), CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        KelinRemoteImage(
+            url = avatarUrl,
+            contentDescription = "${spiritName}的头像",
+            modifier = Modifier.fillMaxSize(),
+            placeholder = {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                KelinColor.accent.copy(alpha = 0.45f),
+                                KelinColor.accentSurface.copy(alpha = 0.2f),
+                                Color.Transparent,
+                            ),
+                        ),
+                        radius = size.minDimension * 0.48f,
+                    )
+                    drawCircle(
+                        color = KelinColor.accentSurface,
+                        radius = size.minDimension * 0.28f,
+                        center = Offset(size.width * 0.5f, size.height * 0.52f),
+                    )
+                    drawCircle(
+                        color = Color.White,
+                        radius = 3.dp.toPx(),
+                        center = Offset(size.width * 0.41f, size.height * 0.49f),
+                    )
+                    drawCircle(
+                        color = Color.White,
+                        radius = 3.dp.toPx(),
+                        center = Offset(size.width * 0.59f, size.height * 0.49f),
+                    )
+                }
+            },
+        )
     }
 }
