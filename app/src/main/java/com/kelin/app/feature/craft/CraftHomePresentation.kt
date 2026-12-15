@@ -7,7 +7,7 @@ import com.kelin.app.domain.rules.CraftPresentationRules
 import com.kelin.app.domain.rules.V3GatedListState
 
 /**
- * Home-list copy and layout flags for A15-T02.
+ * Home-list copy and layout flags matching iOS `CraftView` / `CraftMapper`.
  * Points / ranks stay whatever the server last returned.
  */
 object CraftHomePresentation {
@@ -35,11 +35,12 @@ object CraftHomePresentation {
 
     fun visibilityLabel(isPublic: Boolean): String = if (isPublic) "已公开" else "未公开"
 
-    fun rankOrFallback(rankName: String?): String = rankName?.takeIf { it.isNotBlank() } ?: "—"
+    fun rankOrFallback(rankName: String?): String = rankName?.takeIf { it.isNotBlank() } ?: "门边学徒"
 
     fun pointsLine(points: Int): String = "$points $POINTS_UNIT"
 
-    fun lastTaughtLine(updatedAt: String): String = "最近传授 $updatedAt"
+    fun lastTaughtLine(updatedAt: String): String =
+        "最近传授 ${CraftPresentationRules.lastTaughtLabel(updatedAt)}"
 
     fun nextRankGapLine(pointsToNext: Int?): String? =
         pointsToNext?.let { "距下一级还差 $it $POINTS_UNIT" }

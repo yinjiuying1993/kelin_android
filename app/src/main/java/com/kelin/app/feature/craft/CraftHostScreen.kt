@@ -4,7 +4,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -19,11 +18,11 @@ private sealed interface CraftPlace {
     data object Teach : CraftPlace
     data object Redeem : CraftPlace
     data class Detail(val craftId: UUID) : CraftPlace
-    data class SelfTest(val craftId: UUID?) : CraftPlace
+    data class SelfTest(val context: CraftSelfTestContext) : CraftPlace
 }
 
 /**
- * Craft tab host (A15-T02).
+ * Craft tab host matching iOS `CraftHostView`.
  * Spirit gate clears the stack. Server scores / visibility stay authoritative.
  */
 @Composable
@@ -39,72 +38,71 @@ internal fun CraftHostScreen(
 
     val scope = rememberCoroutineScope()
     var place by remember(bundle) { mutableStateOf<CraftPlace>(CraftPlace.Home) }
-    var revision by remember(bundle) { mutableIntStateOf(0) }
+    val teachForm = remember(bundle) { bundle.teachForm() }
     val offline = roomState !is RoomHostUiState.Ready || roomState.isRefreshing
+    val spiritName = bundle.spiritName()
+    val spiritStage = bundle.spiritStage()
+
     LaunchedEffect(bundle, offline) {
         bundle.feature.isOffline = offline
         bundle.feature.refresh()
-        revision++
     }
-    revision
 
     fun goHomeAndRefresh() {
         place = CraftPlace.Home
         scope.launch { bundle.feature.refresh() }
-        revision++
     }
 
     BackHandler(enabled = place !is CraftPlace.Home) {
-        place = CraftPlace.Home
-        revision++
+        when (val current = place) {
+            is CraftPlace.SelfTest -> {
+                place = current.context.craftId?.let { CraftPlace.Detail(it) } ?: CraftPlace.Teach
+            }
+            CraftPlace.Teach -> {
+                teachForm.resetDraft()
+                place = CraftPlace.Home
+            }
+            is CraftPlace.Detail -> goHomeAndRefresh()
+            CraftPlace.Redeem -> place = CraftPlace.Home
+            CraftPlace.Home -> Unit
+        }
     }
 
     when (val current = place) {
         CraftPlace.Home -> CraftHomeScreen(
             model = bundle.feature,
+            spiritStage = spiritStage,
             scope = scope,
-            onRedeem = {
-                place = CraftPlace.Redeem
-                revision++
-            },
+            onRedeem = { place = CraftPlace.Redeem },
             onTeach = {
+                teachForm.resetDraft()
                 place = CraftPlace.Teach
-                revision++
             },
-            onSkill = { skill ->
-                place = CraftPlace.Detail(skill.id)
-                revision++
-            },
+            onSkill = { skill -> place = CraftPlace.Detail(skill.id) },
             modifier = modifier,
         )
-        CraftPlace.Teach -> {
-            val form = remember(bundle) { bundle.teachForm() }
-            TeachSkillScreen(
-                form = form,
-                scope = scope,
-                onBack = {
-                    form.resetDraft()
-                    place = CraftPlace.Home
-                    revision++
-                },
-                onSelfTest = {
-                    place = CraftPlace.SelfTest(craftId = null)
-                    revision++
-                },
-                onCreated = { goHomeAndRefresh() },
-                modifier = modifier,
-            )
-        }
+        CraftPlace.Teach -> TeachSkillScreen(
+            form = teachForm,
+            scope = scope,
+            onBack = {
+                teachForm.resetDraft()
+                place = CraftPlace.Home
+            },
+            onSelfTest = {
+                place = CraftPlace.SelfTest(
+                    CraftSelfTestContext.fromDraft(teachForm.draft, spiritName),
+                )
+            },
+            onCreated = { goHomeAndRefresh() },
+            modifier = modifier,
+        )
         CraftPlace.Redeem -> {
             val redeem = remember(bundle) { bundle.redeem() }
             CraftRedeemScreen(
                 model = redeem,
                 scope = scope,
                 offline = offline,
-                onBack = {
-                    place = CraftPlace.Home
-                    revision++
-                },
+                onBack = { place = CraftPlace.Home },
                 modifier = modifier,
             )
         }
@@ -112,38 +110,30 @@ internal fun CraftHostScreen(
             val detail = remember(bundle, current.craftId) { bundle.detail(current.craftId) }
             CraftSkillDetailScreen(
                 model = detail,
+                spiritName = spiritName,
                 scope = scope,
                 offline = offline,
-                onBack = {
-                    place = CraftPlace.Home
-                    revision++
-                },
-                onSelfTest = {
-                    place = CraftPlace.SelfTest(current.craftId)
-                    revision++
-                },
+                onBack = { goHomeAndRefresh() },
+                onSelfTest = { context -> place = CraftPlace.SelfTest(context) },
                 onDeleted = { goHomeAndRefresh() },
                 modifier = modifier,
             )
         }
         is CraftPlace.SelfTest -> {
-            val selfTest = remember(bundle, current.craftId) { bundle.selfTest(current.craftId) }
+            val selfTest = remember(bundle, current.context.craftId) {
+                bundle.selfTest(current.context.craftId)
+            }
+            val returnBack: () -> Unit = {
+                place = current.context.craftId?.let { CraftPlace.Detail(it) } ?: CraftPlace.Teach
+            }
             CraftSelfTestScreen(
+                context = current.context,
                 model = selfTest,
                 scope = scope,
                 offline = offline,
-                onBack = {
-                    place = current.craftId?.let { CraftPlace.Detail(it) } ?: CraftPlace.Teach
-                    revision++
-                },
-                onFinish = {
-                    place = current.craftId?.let { CraftPlace.Detail(it) } ?: CraftPlace.Teach
-                    revision++
-                },
-                onTune = {
-                    place = current.craftId?.let { CraftPlace.Detail(it) } ?: CraftPlace.Teach
-                    revision++
-                },
+                onBack = returnBack,
+                onFinish = returnBack,
+                onTune = returnBack,
                 modifier = modifier,
             )
         }

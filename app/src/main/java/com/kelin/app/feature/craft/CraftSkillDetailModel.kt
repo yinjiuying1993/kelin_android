@@ -1,5 +1,6 @@
 package com.kelin.app.feature.craft
 
+import com.kelin.app.core.error.ApiRequestException
 import com.kelin.app.core.error.AppError
 import com.kelin.app.core.error.CraftWriteInvalidField
 import com.kelin.app.core.session.SessionSnapshotReader
@@ -12,6 +13,8 @@ import com.kelin.app.domain.model.CraftSkillDetail
 import com.kelin.app.domain.rules.CraftCreateRules
 import com.kelin.app.domain.rules.V3SpiritGateRules
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import java.util.UUID
 
 /**
@@ -26,7 +29,13 @@ class CraftSkillDetailModel(
     private val clientIds: V3ClientIdStore? = null,
     private val accountUserId: UUID? = null,
 ) {
+    private val changes = MutableStateFlow(0)
+    val updates: StateFlow<Int> = changes
+
     var detail: CraftSkillDetail? = null
+        private set
+
+    var isLoading: Boolean = false
         private set
 
     var loadError: AppError? = null
@@ -44,20 +53,32 @@ class CraftSkillDetailModel(
     var isMutating: Boolean = false
         private set
 
+    val canMutate: Boolean
+        get() = !isMutating && !isOffline && detail != null
+
     suspend fun load() {
         if (!ready()) {
             loadError = blockedError()
+            notifyChanged()
             return
         }
         if (isOffline) {
             loadError = AppError.NetworkUnavailable
+            notifyChanged()
             return
         }
+        isLoading = true
+        notifyChanged()
         try {
             detail = requireService().fetchSkill(craftId)
             loadError = null
         } catch (error: CraftRequestException) {
             loadError = error.error
+        } catch (error: ApiRequestException) {
+            loadError = error.error
+        } finally {
+            isLoading = false
+            notifyChanged()
         }
     }
 
@@ -65,12 +86,15 @@ class CraftSkillDetailModel(
         if (isMutating) return null
         mutationError = null
         highlightedField = null
+        notifyChanged()
         if (!ready()) {
             mutationError = blockedError()
+            notifyChanged()
             return null
         }
         if (isOffline) {
             mutationError = AppError.NetworkUnavailable
+            notifyChanged()
             return null
         }
         val payload = try {
@@ -87,6 +111,7 @@ class CraftSkillDetailModel(
         } ?: return null
         ids.forget(V3ClientIdStore.craftPatch(craftId), account)
         detail = saved
+        notifyChanged()
         return saved
     }
 
@@ -94,12 +119,15 @@ class CraftSkillDetailModel(
         if (isMutating) return null
         mutationError = null
         highlightedField = null
+        notifyChanged()
         if (!ready()) {
             mutationError = blockedError()
+            notifyChanged()
             return null
         }
         if (isOffline) {
             mutationError = AppError.NetworkUnavailable
+            notifyChanged()
             return null
         }
         val account = accountUserId ?: return unauthenticated()
@@ -113,6 +141,7 @@ class CraftSkillDetailModel(
         } ?: return null
         ids.forget(V3ClientIdStore.craftVisibility(craftId), account)
         detail = saved
+        notifyChanged()
         return saved
     }
 
@@ -123,18 +152,22 @@ class CraftSkillDetailModel(
     suspend fun delete(onDeleted: suspend () -> Unit): Boolean {
         if (isMutating) return false
         mutationError = null
+        notifyChanged()
         if (!ready()) {
             mutationError = blockedError()
+            notifyChanged()
             return false
         }
         if (isOffline) {
             mutationError = AppError.NetworkUnavailable
+            notifyChanged()
             return false
         }
         val account = accountUserId
         val ids = clientIds
         if (account == null || ids == null) {
             mutationError = AppError.Unauthenticated
+            notifyChanged()
             return false
         }
         val clientId = ids.clientId(V3ClientIdStore.craftDelete(craftId), account)
@@ -147,6 +180,7 @@ class CraftSkillDetailModel(
         }
         ids.forget(V3ClientIdStore.craftDelete(craftId), account)
         isDeleted = true
+        notifyChanged()
         onDeleted()
         return true
     }
@@ -157,6 +191,7 @@ class CraftSkillDetailModel(
 
     private fun <T> unauthenticated(): T? {
         mutationError = AppError.Unauthenticated
+        notifyChanged()
         return null
     }
 
@@ -165,10 +200,12 @@ class CraftSkillDetailModel(
         highlightedField = (error as? AppError.InvalidInput)
             ?.field
             ?.let(CraftWriteInvalidField::fromApi)
+        notifyChanged()
     }
 
     private suspend fun <T> mutate(call: suspend () -> T): T? {
         isMutating = true
+        notifyChanged()
         try {
             var last: AppError = AppError.Unknown(requestId = "")
             for (attempt in 1..ATTEMPTS) {
@@ -182,13 +219,26 @@ class CraftSkillDetailModel(
                     }
                     recordMutation(error.error)
                     return null
+                } catch (error: ApiRequestException) {
+                    last = error.error
+                    if (error.error is AppError.IdempotencyInProgress && attempt < ATTEMPTS) {
+                        delay(IN_PROGRESS_DELAY_MS)
+                        continue
+                    }
+                    recordMutation(error.error)
+                    return null
                 }
             }
             recordMutation(last)
             return null
         } finally {
             isMutating = false
+            notifyChanged()
         }
+    }
+
+    private fun notifyChanged() {
+        changes.value += 1
     }
 
     private fun requireService(): CraftService = requireNotNull(craftService)

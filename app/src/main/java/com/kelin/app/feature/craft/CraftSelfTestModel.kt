@@ -1,5 +1,6 @@
 package com.kelin.app.feature.craft
 
+import com.kelin.app.core.error.ApiRequestException
 import com.kelin.app.core.error.AppError
 import com.kelin.app.core.error.ErrorCopy
 import com.kelin.app.core.session.SessionSnapshotReader
@@ -10,6 +11,8 @@ import com.kelin.app.domain.model.CraftSelfTestLine
 import com.kelin.app.domain.rules.CraftSelfTestRules
 import com.kelin.app.domain.rules.V3SpiritGateCopy
 import com.kelin.app.domain.rules.V3SpiritGateRules
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import java.util.UUID
 
 /**
@@ -22,6 +25,9 @@ class CraftSelfTestModel(
     private val craftService: CraftService? = null,
     var isOffline: Boolean = false,
 ) {
+    private val changes = MutableStateFlow(0)
+    val updates: StateFlow<Int> = changes
+
     var lines: List<CraftSelfTestLine> = emptyList()
         private set
 
@@ -37,23 +43,33 @@ class CraftSelfTestModel(
     var expiresAt: String? = null
         private set
 
-    private var isSending: Boolean = false
+    var isStarting: Boolean = false
+        private set
+
+    var isSending: Boolean = false
+        private set
+
+    val canSend: Boolean
+        get() = !isStarting && !isSending && !inputDisabled && !isOffline && ticket != null
 
     suspend fun begin() {
         if (!V3SpiritGateRules.hasSpirit(session.snapshot)) {
             statusMessage = V3SpiritGateCopy.craftBlocked.title
             inputDisabled = true
+            notifyChanged()
             return
         }
         val id = craftId
         if (id == null) {
             statusMessage = CraftSelfTestRules.NEED_SKILL
             inputDisabled = true
+            notifyChanged()
             return
         }
         if (isOffline) {
             statusMessage = ErrorCopy.app(AppError.NetworkUnavailable).message
             inputDisabled = true
+            notifyChanged()
             return
         }
         start(id)
@@ -65,6 +81,7 @@ class CraftSelfTestModel(
             CraftSelfTestRules.normalizedTurnText(rawText)
         } catch (error: CraftRequestException) {
             statusMessage = ErrorCopy.app(error.error).message
+            notifyChanged()
             return
         }
         val current = ticket
@@ -75,22 +92,23 @@ class CraftSelfTestModel(
                 CraftSelfTestRules.TICKET_MISSING
             }
             inputDisabled = true
+            notifyChanged()
             return
         }
         statusMessage = null
         lines = lines + CraftSelfTestLine.User(text)
         isSending = true
+        notifyChanged()
         try {
             val reply = requireService().sendSelfTestTurn(CraftMapper.selfTestTurn(current, text))
             lines = lines + CraftSelfTestLine.Reply(reply)
         } catch (error: CraftRequestException) {
-            if (error.error is AppError.NotFound) {
-                markTicketExpired()
-            } else {
-                statusMessage = ErrorCopy.app(error.error).message
-            }
+            handleTurnFailure(error.error)
+        } catch (error: ApiRequestException) {
+            handleTurnFailure(error.error)
         } finally {
             isSending = false
+            notifyChanged()
         }
     }
 
@@ -100,10 +118,13 @@ class CraftSelfTestModel(
         inputDisabled = false
         ticket = null
         expiresAt = null
+        notifyChanged()
         begin()
     }
 
     private suspend fun start(craftId: UUID) {
+        isStarting = true
+        notifyChanged()
         try {
             val opened = requireService().startSelfTest(craftId)
             ticket = opened.ticket
@@ -111,12 +132,29 @@ class CraftSelfTestModel(
             inputDisabled = false
             statusMessage = null
         } catch (error: CraftRequestException) {
-            if (error.error is AppError.NotFound) {
-                markTicketExpired()
-            } else {
-                statusMessage = ErrorCopy.app(error.error).message
-                inputDisabled = true
-            }
+            handleStartFailure(error.error)
+        } catch (error: ApiRequestException) {
+            handleStartFailure(error.error)
+        } finally {
+            isStarting = false
+            notifyChanged()
+        }
+    }
+
+    private fun handleStartFailure(error: AppError) {
+        if (error is AppError.NotFound) {
+            markTicketExpired()
+        } else {
+            statusMessage = ErrorCopy.app(error).message
+            inputDisabled = true
+        }
+    }
+
+    private fun handleTurnFailure(error: AppError) {
+        if (error is AppError.NotFound) {
+            markTicketExpired()
+        } else {
+            statusMessage = ErrorCopy.app(error).message
         }
     }
 
@@ -125,6 +163,10 @@ class CraftSelfTestModel(
         expiresAt = null
         statusMessage = CraftSelfTestRules.TICKET_EXPIRED
         inputDisabled = true
+    }
+
+    private fun notifyChanged() {
+        changes.value += 1
     }
 
     private fun requireService(): CraftService = requireNotNull(craftService)

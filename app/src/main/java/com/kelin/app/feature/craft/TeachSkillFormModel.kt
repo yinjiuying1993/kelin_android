@@ -1,11 +1,12 @@
 package com.kelin.app.feature.craft
 
-import com.kelin.app.core.error.AppError
 import com.kelin.app.core.error.CraftWriteInvalidField
 import com.kelin.app.core.error.ErrorCopy
 import com.kelin.app.domain.model.CraftCreateDraft
 import com.kelin.app.domain.model.CraftSkillDetail
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 
 /**
  * Teach form state on top of [CraftFeatureModel.create] (A15-T02).
@@ -15,6 +16,9 @@ import kotlinx.coroutines.delay
 class TeachSkillFormModel(
     private val feature: CraftFeatureModel,
 ) {
+    private val changes = MutableStateFlow(0)
+    val updates: StateFlow<Int> = changes
+
     var draft: CraftCreateDraft = TeachSkillPresentation.emptyDraft
         private set
 
@@ -56,6 +60,7 @@ class TeachSkillFormModel(
         submitErrorMessage = null
         highlightedField = null
         impartPhase = TeachSkillImpartPhase.IDLE
+        notifyChanged()
     }
 
     suspend fun submit(): CraftSkillDetail? {
@@ -63,22 +68,31 @@ class TeachSkillFormModel(
         submitErrorMessage = null
         highlightedField = null
         impartPhase = TeachSkillImpartPhase.TEACHING
+        notifyChanged()
         val created = feature.create(draft)
         if (created == null) {
             impartPhase = TeachSkillImpartPhase.IDLE
             highlightedField = feature.highlightedField
             submitErrorMessage = feature.submitError?.let { ErrorCopy.app(it).message }
+            notifyChanged()
             return null
         }
         impartPhase = TeachSkillImpartPhase.COMPLETED
+        notifyChanged()
         delay(COMPLETED_HOLD_MS)
         impartPhase = TeachSkillImpartPhase.IDLE
+        notifyChanged()
         return created
     }
 
     private fun clearFieldHighlight(field: CraftWriteInvalidField) {
         if (highlightedField == field) highlightedField = null
         submitErrorMessage = null
+        notifyChanged()
+    }
+
+    private fun notifyChanged() {
+        changes.value += 1
     }
 
     private companion object {
