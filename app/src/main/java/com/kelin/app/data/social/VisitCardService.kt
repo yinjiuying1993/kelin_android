@@ -6,6 +6,7 @@ import com.kelin.app.domain.model.VisitCardError
 import com.kelin.app.domain.model.VisitCardPage
 import com.kelin.app.domain.model.VisitCardReply
 import com.kelin.app.domain.model.VisitCardReplyDraft
+import com.kelin.app.domain.model.VisitCardWrite
 import java.util.UUID
 
 interface VisitCardService {
@@ -24,6 +25,19 @@ interface VisitCardService {
         draft: VisitCardReplyDraft,
         clientId: UUID,
     ): VisitCardReply
+
+    suspend fun replyWithMedia(
+        cardId: UUID,
+        write: VisitCardWrite,
+        clientId: UUID,
+    ): VisitCardReply = reply(
+        cardId = cardId,
+        draft = VisitCardReplyDraft(
+            body = write.body.orEmpty(),
+            replyTitle = write.replyTitle,
+        ),
+        clientId = clientId,
+    )
 }
 
 class FakeVisitCardService(

@@ -5,6 +5,7 @@ import com.kelin.app.data.network.dto.VisitCardReadResultDto
 import com.kelin.app.data.network.dto.VisitCardReplyDto
 import com.kelin.app.data.network.dto.VisitCardReplyResultDto
 import com.kelin.app.data.network.dto.VisitCardSealedDto
+import com.kelin.app.data.network.dto.VisitCardUploadDto
 import com.kelin.app.data.network.dto.VisitFootprintDto
 import com.kelin.app.data.network.dto.VisitFootprintPageDto
 import com.kelin.app.domain.model.SpiritStage
@@ -15,6 +16,9 @@ import com.kelin.app.domain.model.VisitCardPeer
 import com.kelin.app.domain.model.VisitCardReply
 import com.kelin.app.domain.model.VisitCardReplyStatus
 import com.kelin.app.domain.model.VisitCardRow
+import com.kelin.app.domain.model.VisitCardUploadTicket
+import com.kelin.app.domain.rules.VoiceRules
+import java.net.URI
 import java.util.UUID
 
 object VisitCardMapper {
@@ -39,9 +43,11 @@ object VisitCardMapper {
             peer = peer(dto.peer),
             isDefault = dto.isDefault,
             body = dto.body,
+            voiceKey = dto.voiceKey,
             voiceSeconds = dto.voiceSeconds,
             voiceTitle = dto.voiceTitle,
             voiceUrl = dto.voiceUrl,
+            imageKey = dto.imageKey,
             imageTitle = dto.imageTitle,
             imageCaption = dto.imageCaption,
             imageUrl = dto.imageUrl,
@@ -62,9 +68,11 @@ object VisitCardMapper {
             peer = peer(dto.peer),
             isDefault = dto.isDefault,
             body = dto.body,
+            voiceKey = dto.voiceKey,
             voiceSeconds = dto.voiceSeconds,
             voiceTitle = dto.voiceTitle,
             voiceUrl = dto.voiceUrl,
+            imageKey = dto.imageKey,
             imageTitle = dto.imageTitle,
             imageCaption = dto.imageCaption,
             imageUrl = dto.imageUrl,
@@ -81,6 +89,14 @@ object VisitCardMapper {
             body = dto.body,
             replyTitle = dto.replyTitle,
             clientId = UUID.fromString(dto.clientId),
+            voiceKey = dto.voiceKey,
+            voiceSeconds = dto.voiceSeconds,
+            voiceTitle = dto.voiceTitle,
+            voiceUrl = dto.voiceUrl,
+            imageKey = dto.imageKey,
+            imageTitle = dto.imageTitle,
+            imageCaption = dto.imageCaption,
+            imageUrl = dto.imageUrl,
         )
 
     fun toDomain(dto: VisitCardReplyResultDto): VisitCardReply {
@@ -90,9 +106,11 @@ object VisitCardMapper {
                 id = dto.id,
                 status = dto.status,
                 body = dto.body,
+                voiceKey = dto.voiceKey,
                 voiceSeconds = dto.voiceSeconds,
                 voiceTitle = dto.voiceTitle,
                 voiceUrl = dto.voiceUrl,
+                imageKey = dto.imageKey,
                 imageTitle = dto.imageTitle,
                 imageCaption = dto.imageCaption,
                 imageUrl = dto.imageUrl,
@@ -100,6 +118,38 @@ object VisitCardMapper {
                 clientId = dto.clientId,
             ),
         )
+    }
+
+    fun toDomain(dto: VisitCardUploadDto): VisitCardUploadTicket {
+        require(dto.objectKey.isNotBlank()) { "object_key must not be blank" }
+        require(dto.putUrl.isNotBlank()) { "put_url must not be blank" }
+        require(dto.expiresAt.isNotBlank()) { "expires_at must not be blank" }
+        return VisitCardUploadTicket(
+            objectKey = dto.objectKey,
+            putUrl = dto.putUrl,
+            expiresAt = dto.expiresAt,
+        )
+    }
+
+    /**
+     * Rewrites `kelin.invalid` host to `apiBaseUri` matching iOS `VisitCardMapper.rewrittenURL`.
+     */
+    fun rewrittenUrl(rawUrl: String?, apiBaseUri: URI?): String? {
+        if (rawUrl.isNullOrBlank()) return null
+        if (apiBaseUri == null) return rawUrl
+        val parsed = runCatching { URI(rawUrl) }.getOrNull() ?: return rawUrl
+        if (parsed.host != VoiceRules.PLAYBACK_HOST_TO_REWRITE) return rawUrl
+        return runCatching {
+            URI(
+                apiBaseUri.scheme,
+                parsed.rawUserInfo,
+                apiBaseUri.host,
+                apiBaseUri.port,
+                parsed.rawPath,
+                parsed.rawQuery,
+                parsed.rawFragment,
+            ).toString()
+        }.getOrDefault(rawUrl)
     }
 
     fun isRead(dto: VisitCardReadResultDto): Boolean {

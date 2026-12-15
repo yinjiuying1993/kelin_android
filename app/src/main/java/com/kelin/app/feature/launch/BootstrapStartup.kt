@@ -27,6 +27,7 @@ import com.kelin.app.data.room.HttpRoomSpiritProfileService
 import com.kelin.app.data.room.RoomSpiritProfileService
 import com.kelin.app.data.settings.HttpSettingsService
 import com.kelin.app.data.social.HttpFriendService
+import com.kelin.app.data.social.HttpPostcardService
 import com.kelin.app.data.social.HttpVisitCardService
 import com.kelin.app.data.spiritchat.HttpSpiritChatService
 import com.kelin.app.data.spiritchat.OkHttpSpiritChatSocket
@@ -170,11 +171,14 @@ internal class BootstrapStartup(private val session: BootstrapSession) {
         val isCurrent = { reader.snapshot?.spirit != null }
         val visitCards = HttpVisitCardService(client, isCurrent)
         val friends = HttpFriendService(client, isCurrent)
+        val postcards = HttpPostcardService(client, isCurrent)
         return FootprintsController(
             session = reader,
             patchApplier = session.scopedPatchApplier(owner.accountId, owner.spiritId),
             visitCardService = visitCards,
             outgoingCardService = visitCards,
+            mediaUploadService = visitCards,
+            postcardService = postcards,
             friendService = friends,
             friendDeleteService = friends,
             accountUserId = owner.accountId,

@@ -19,9 +19,11 @@ data class VisitFootprintDto(
     val peer: VisitCardPeerDto,
     @SerialName("is_default") val isDefault: Boolean,
     val body: String? = null,
+    @SerialName("voice_key") val voiceKey: String? = null,
     @SerialName("voice_seconds") val voiceSeconds: Int? = null,
     @SerialName("voice_title") val voiceTitle: String? = null,
     @SerialName("voice_url") val voiceUrl: String? = null,
+    @SerialName("image_key") val imageKey: String? = null,
     @SerialName("image_title") val imageTitle: String? = null,
     @SerialName("image_caption") val imageCaption: String? = null,
     @SerialName("image_url") val imageUrl: String? = null,
@@ -41,9 +43,11 @@ data class VisitCardReplyDto(
     val id: String,
     val status: String,
     val body: String? = null,
+    @SerialName("voice_key") val voiceKey: String? = null,
     @SerialName("voice_seconds") val voiceSeconds: Int? = null,
     @SerialName("voice_title") val voiceTitle: String? = null,
     @SerialName("voice_url") val voiceUrl: String? = null,
+    @SerialName("image_key") val imageKey: String? = null,
     @SerialName("image_title") val imageTitle: String? = null,
     @SerialName("image_caption") val imageCaption: String? = null,
     @SerialName("image_url") val imageUrl: String? = null,
@@ -62,9 +66,11 @@ data class VisitCardSealedDto(
     @SerialName("occurred_at") val occurredAt: String,
     val peer: VisitCardPeerDto,
     val body: String? = null,
+    @SerialName("voice_key") val voiceKey: String? = null,
     @SerialName("voice_seconds") val voiceSeconds: Int? = null,
     @SerialName("voice_title") val voiceTitle: String? = null,
     @SerialName("voice_url") val voiceUrl: String? = null,
+    @SerialName("image_key") val imageKey: String? = null,
     @SerialName("image_title") val imageTitle: String? = null,
     @SerialName("image_caption") val imageCaption: String? = null,
     @SerialName("image_url") val imageUrl: String? = null,
@@ -81,13 +87,30 @@ data class VisitCardReplyRequestDto(
 )
 
 @Serializable
+data class VisitCardUploadRequestDto(
+    @SerialName("client_id") val clientId: String,
+    val kind: String,
+    val mime: String,
+    @SerialName("size_bytes") val sizeBytes: Int,
+)
+
+@Serializable
+data class VisitCardUploadDto(
+    @SerialName("object_key") val objectKey: String,
+    @SerialName("put_url") val putUrl: String,
+    @SerialName("expires_at") val expiresAt: String,
+)
+
+@Serializable
 data class VisitCardReplyResultDto(
     val id: String,
     val status: String,
     val body: String? = null,
+    @SerialName("voice_key") val voiceKey: String? = null,
     @SerialName("voice_seconds") val voiceSeconds: Int? = null,
     @SerialName("voice_title") val voiceTitle: String? = null,
     @SerialName("voice_url") val voiceUrl: String? = null,
+    @SerialName("image_key") val imageKey: String? = null,
     @SerialName("image_title") val imageTitle: String? = null,
     @SerialName("image_caption") val imageCaption: String? = null,
     @SerialName("image_url") val imageUrl: String? = null,
