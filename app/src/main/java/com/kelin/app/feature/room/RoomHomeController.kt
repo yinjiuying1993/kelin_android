@@ -110,6 +110,17 @@ class RoomHomeController(
         }
     }
 
+    /** Applies an authoritative OwnSpirit profile returned after saving nickname or avatar. */
+    fun applyOwnSpiritProfile(displayName: String, avatarUrl: String?) {
+        directoryGeneration += 1
+        _state.update {
+            it.copy(
+                directorySpiritName = displayName.trim().takeIf { name -> name.isNotEmpty() } ?: it.directorySpiritName,
+                directoryAvatarUrl = avatarUrl,
+            )
+        }
+    }
+
     /** Submits `POST /recall` (method=food) with persistent idempotent client_id. */
     suspend fun submitFoodRecall(isOffline: Boolean) {
         if (_state.value.isRecalling) return

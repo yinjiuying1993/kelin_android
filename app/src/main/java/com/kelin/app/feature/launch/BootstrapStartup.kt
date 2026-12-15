@@ -14,6 +14,8 @@ import com.kelin.app.data.chat.MessagesService
 import com.kelin.app.data.memory.MemoryClientIdStore
 import com.kelin.app.data.memory.MemoryService
 import com.kelin.app.data.network.KelinApiClient
+import com.kelin.app.data.ownspirit.HttpOwnSpiritService
+import com.kelin.app.data.ownspirit.OwnSpiritService
 import com.kelin.app.data.recall.HttpRecallService
 import com.kelin.app.data.recall.RecallClientIdStore
 import com.kelin.app.data.recall.RecallService
@@ -126,6 +128,9 @@ internal class BootstrapStartup(private val session: BootstrapSession) {
 
     fun spiritProfile(owner: RoomNavigationOwner, client: KelinApiClient): RoomSpiritProfileService =
         scoped(owner) { HttpRoomSpiritProfileService(client, it) }
+
+    fun ownSpiritService(owner: RoomNavigationOwner, client: KelinApiClient): OwnSpiritService =
+        scoped(owner) { HttpOwnSpiritService(client, it) }
 
     fun roomHomeController(
         owner: RoomNavigationOwner,
