@@ -38,7 +38,13 @@ internal fun roomPrimaryAction(state: RoomHostUiState): RoomDockAction? = when (
     is RoomHostUiState.Empty, RoomHostUiState.Loading -> null
 }
 
-internal fun roomDockActionAvailable(action: RoomDockAction, hasChat: Boolean): Boolean = when (action) {
+internal fun roomDockActionAvailable(
+    action: RoomDockAction,
+    hasChat: Boolean,
+    hasSocial: Boolean = false,
+    hasRecall: Boolean = false,
+): Boolean = when (action) {
     RoomDockAction.CHAT, RoomDockAction.HISTORY -> hasChat
-    RoomDockAction.RECALL, RoomDockAction.SOCIAL -> false
+    RoomDockAction.SOCIAL -> hasSocial
+    RoomDockAction.RECALL -> hasRecall
 }

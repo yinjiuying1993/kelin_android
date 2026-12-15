@@ -28,6 +28,7 @@ data class RoomMoreMenuModel(
     val inviteCode: String,
     val companionDayText: String,
     val rows: List<RoomMoreMenuRow>,
+    val avatarUrl: String? = null,
 ) {
     companion object {
         const val DRAWER_WIDTH_DP: Int = 292
