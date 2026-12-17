@@ -114,6 +114,18 @@ class BootstrapStartupTest {
         assertNull(sessionStore.snapshot)
     }
 
+    @Test
+    fun projectRoomFallsBackToLiveSessionSnapshotWhenComposeStateLags() = runBlocking {
+        replyWithFixture("full_user")
+        val room = startup.open(accountId) as BootstrapDestination.Room
+        // Simulate first-frame Compose collectAsState lag: destination is Room, UI snapshot still null.
+        val projected = startup.projectRoom(room, snapshot = null)
+        assertTrue(projected != null)
+        assertEquals(room.owner, projected!!.owner)
+        assertTrue(projected.state is RoomHostUiState.Ready)
+        assertEquals(184, sessionStore.snapshotVersion)
+    }
+
     private fun replyWithFixture(name: String) {
         server.enqueue(MockResponse().setBody(readFixture(name)))
     }

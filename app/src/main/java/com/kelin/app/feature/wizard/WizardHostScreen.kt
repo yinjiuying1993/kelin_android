@@ -45,8 +45,10 @@ internal fun WizardHostScreen(
     modifier: Modifier = Modifier,
     onSpiritMissing: () -> Unit = {},
     journal: WizardJournal? = null,
+    onRootChanged: (Boolean) -> Unit = {},
 ) {
     if (!hasSpirit) {
+        LaunchedEffect(Unit) { onRootChanged(true) }
         WizardHubScreen(canOpen = false, statusLine = WizardHub.NO_SPIRIT, onOpen = {}, modifier = modifier)
         return
     }
@@ -70,6 +72,8 @@ internal fun WizardHostScreen(
     var writeVisit by remember(service) { mutableIntStateOf(0) }
     var replay by remember(service) { mutableStateOf(false) }
     revision
+    val atRoot = place == WizardHostPlace.HUB
+    LaunchedEffect(atRoot) { onRootChanged(atRoot) }
 
     fun bump() {
         revision += 1

@@ -25,8 +25,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -157,23 +155,21 @@ internal fun CraftTeachPrimaryButton(
     modifier: Modifier = Modifier,
     testTag: String = "craft_home_teach",
 ) {
-    Button(
-        onClick = onClick,
+    // Match iOS CraftTeachPrimaryButton: half-width CraftTeachButton asset, centered.
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(KelinSize.primaryButtonHeight)
+            .clickable(role = Role.Button, onClick = onClick)
             .testTag(testTag),
-        shape = RoundedCornerShape(KelinRadius.large),
-        colors = ButtonDefaults.buttonColors(
-            containerColor = KelinColor.accent,
-            contentColor = KelinColor.textPrimary,
-        ),
+        contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = CraftHomePresentation.TEACH_ACTION,
-            fontSize = KelinTypography.cardTitle.size,
-            lineHeight = KelinTypography.cardTitle.lineHeight,
-            fontWeight = FontWeight.SemiBold,
+        Image(
+            painter = painterResource(id = R.drawable.craft_teach_button),
+            contentDescription = CraftHomePresentation.TEACH_ACTION,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier
+                .fillMaxWidth(0.5f)
+                .heightIn(min = KelinSize.primaryButtonHeight),
         )
     }
 }

@@ -235,16 +235,25 @@ internal class BootstrapStartup(private val session: BootstrapSession) {
     }
 
     fun projectRoom(destination: BootstrapDestination.Room, snapshot: BootstrapSnapshot?): BootstrapDestination.Room? {
-        if (session.activeAccountUserId != destination.owner.accountId || snapshot?.spirit?.id != destination.owner.spiritId) {
-            return null
-        }
+        // Prefer the Compose-collected snapshot, but fall back to the live SessionStore value.
+        // First-frame open can set destination=Room before collectAsState has flushed, which
+        // previously projected null ("房间还没准备好") until a manual retry.
+        val authoritative = listOfNotNull(snapshot, snapshots.value).firstOrNull { candidate ->
+            session.activeAccountUserId == destination.owner.accountId &&
+                candidate.spirit?.id == destination.owner.spiritId
+        } ?: return null
         val state = destination.state
         val failure = when (state) {
             is RoomHostUiState.Offline -> AppError.NetworkUnavailable
             is RoomHostUiState.Error -> AppError.Unknown("")
             else -> null
         }
-        return room(destination.owner.accountId, snapshot, (state as? RoomHostUiState.Ready)?.isRefreshing == true, failure)
+        return room(
+            destination.owner.accountId,
+            authoritative,
+            (state as? RoomHostUiState.Ready)?.isRefreshing == true,
+            failure,
+        )
     }
 
     suspend fun open(

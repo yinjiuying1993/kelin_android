@@ -29,6 +29,7 @@ internal fun AskHostScreen(
     onSpiritMissing: () -> Unit,
     modifier: Modifier = Modifier,
     onOpenSpiritChat: ((UUID, String) -> Unit)? = null,
+    onRootChanged: (Boolean) -> Unit = {},
 ) {
     val hasSpirit = V3SpiritGateRules.hasSpirit(scope.session.snapshot)
     var navigation by remember(scope) { mutableStateOf(AskHostNavigation()) }
@@ -48,12 +49,15 @@ internal fun AskHostScreen(
     }
 
     if (!hasSpirit) {
+        LaunchedEffect(Unit) { onRootChanged(true) }
         AskSpiritGateScreen(
             onStartHatch = onSpiritMissing,
             modifier = modifier,
         )
         return
     }
+
+    LaunchedEffect(navigation.isAtRoot) { onRootChanged(navigation.isAtRoot) }
 
     BackHandler(enabled = !navigation.isAtRoot) {
         navigation = navigation.pop()
