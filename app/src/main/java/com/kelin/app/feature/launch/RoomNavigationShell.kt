@@ -66,6 +66,7 @@ import com.kelin.app.feature.wizard.WizardHostScreen
 import com.kelin.app.feature.wizard.WizardHub
 import com.kelin.app.feature.wizard.WizardHubScreen
 import com.kelin.app.feature.wizard.WizardJournal
+import com.kelin.app.ui.kelinDismissKeyboardOnTap
 import com.kelin.app.ui.theme.KelinColor
 import com.kelin.app.ui.theme.KelinSpacing
 import kotlinx.coroutines.launch
@@ -204,13 +205,18 @@ private fun ScopedRoomNavigation(
         }
     }
 
+    var craftAtRoot by remember { mutableStateOf(true) }
+    var askAtRoot by remember { mutableStateOf(true) }
+    var wizardAtRoot by remember { mutableStateOf(true) }
+
     // Keep-alive 4-tab container matching iOS `RootView.readyContent` ZStack.
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(KelinColor.backgroundBase)
             .statusBarsPadding()
-            .navigationBarsPadding(),
+            .navigationBarsPadding()
+            .kelinDismissKeyboardOnTap(),
     ) {
         // Tab 1: ROOM
         KeepAliveTabLayer(visible = navigation.selected == RoomTab.ROOM) {
@@ -371,27 +377,39 @@ private fun ScopedRoomNavigation(
             }
         }
 
-        // Tab 2: CRAFT
+        // Tab 2: CRAFT — hide tab bar on secondary pages (teach/detail/redeem/self-test), match iOS NavigationStack.
         KeepAliveTabLayer(visible = navigation.selected == RoomTab.CRAFT) {
             TabWithBottomDock(
                 selectedTab = navigation.selected,
                 primaryAction = primaryAction,
+                showDock = craftAtRoot,
                 onPrimarySlotClick = handlePrimaryDockSlot,
                 onSelectTab = { tab -> navigation = navigation.select(tab) },
             ) {
                 when {
-                    !hasSpirit -> V3SpiritRequiredView(
-                        surface = V3GateSurface.CRAFT,
-                        onReturnToRoom = { navigation = navigation.select(RoomTab.ROOM) },
+                    !hasSpirit -> {
+                        LaunchedEffect(Unit) { craftAtRoot = true }
+                        V3SpiritRequiredView(
+                            surface = V3GateSurface.CRAFT,
+                            onReturnToRoom = { navigation = navigation.select(RoomTab.ROOM) },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                    craft == null -> {
+                        LaunchedEffect(Unit) { craftAtRoot = true }
+                        UnavailablePage(
+                            "传艺暂不可用",
+                            "传艺服务尚未接入。",
+                            Modifier.fillMaxSize(),
+                            "返回房间" to { navigation = navigation.select(RoomTab.ROOM) },
+                        )
+                    }
+                    else -> CraftHostScreen(
+                        bundle = craft,
+                        roomState = roomState,
                         modifier = Modifier.fillMaxSize(),
+                        onRootChanged = { craftAtRoot = it },
                     )
-                    craft == null -> UnavailablePage(
-                        "传艺暂不可用",
-                        "传艺服务尚未接入。",
-                        Modifier.fillMaxSize(),
-                        "返回房间" to { navigation = navigation.select(RoomTab.ROOM) },
-                    )
-                    else -> CraftHostScreen(bundle = craft, roomState = roomState, modifier = Modifier.fillMaxSize())
                 }
             }
         }
@@ -422,23 +440,32 @@ private fun ScopedRoomNavigation(
                 TabWithBottomDock(
                     selectedTab = navigation.selected,
                     primaryAction = primaryAction,
+                    showDock = askAtRoot,
                     onPrimarySlotClick = handlePrimaryDockSlot,
                     onSelectTab = { tab -> navigation = navigation.select(tab) },
                 ) {
                     when {
-                        !hasSpirit -> V3SpiritRequiredView(
-                            surface = V3GateSurface.ASK,
-                            onReturnToRoom = { navigation = navigation.select(RoomTab.ROOM) },
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                        ask == null -> UnavailablePage(
-                            "问艺暂不可用",
-                            "问艺服务尚未接入。",
-                            Modifier.fillMaxSize(),
-                            "返回房间" to { navigation = navigation.select(RoomTab.ROOM) },
-                        )
-                        roomState is RoomHostUiState.Ready && roomState.isRefreshing ->
+                        !hasSpirit -> {
+                            LaunchedEffect(Unit) { askAtRoot = true }
+                            V3SpiritRequiredView(
+                                surface = V3GateSurface.ASK,
+                                onReturnToRoom = { navigation = navigation.select(RoomTab.ROOM) },
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+                        ask == null -> {
+                            LaunchedEffect(Unit) { askAtRoot = true }
+                            UnavailablePage(
+                                "问艺暂不可用",
+                                "问艺服务尚未接入。",
+                                Modifier.fillMaxSize(),
+                                "返回房间" to { navigation = navigation.select(RoomTab.ROOM) },
+                            )
+                        }
+                        roomState is RoomHostUiState.Ready && roomState.isRefreshing -> {
+                            LaunchedEffect(Unit) { askAtRoot = true }
                             RoomHostScreen(RoomHostUiState.Loading, modifier = Modifier.fillMaxSize())
+                        }
                         else -> AskHostScreen(
                             scope = ask,
                             isOffline = roomState !is RoomHostUiState.Ready,
@@ -451,6 +478,7 @@ private fun ScopedRoomNavigation(
                                 }
                             } else null,
                             modifier = Modifier.fillMaxSize(),
+                            onRootChanged = { askAtRoot = it },
                         )
                     }
                 }
@@ -462,35 +490,49 @@ private fun ScopedRoomNavigation(
             TabWithBottomDock(
                 selectedTab = navigation.selected,
                 primaryAction = primaryAction,
+                showDock = wizardAtRoot,
                 onPrimarySlotClick = handlePrimaryDockSlot,
                 onSelectTab = { tab -> navigation = navigation.select(tab) },
             ) {
                 when {
-                    !hasSpirit -> WizardHubScreen(
-                        canOpen = false,
-                        statusLine = WizardHub.NO_SPIRIT,
-                        onOpen = {},
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                    wizard == null -> UnavailablePage(
-                        "巫师暂不可用",
-                        "巫师服务尚未接入。",
-                        Modifier.fillMaxSize(),
-                        "返回房间" to { navigation = navigation.select(RoomTab.ROOM) },
-                    )
-                    roomState !is RoomHostUiState.Ready -> UnavailablePage(
-                        "巫师暂不可用",
-                        "重新连接后可继续。",
-                        Modifier.fillMaxSize(),
-                        "重新连接" to onRetry,
-                    )
-                    roomState.isRefreshing -> RoomHostScreen(RoomHostUiState.Loading, modifier = Modifier.fillMaxSize())
+                    !hasSpirit -> {
+                        LaunchedEffect(Unit) { wizardAtRoot = true }
+                        WizardHubScreen(
+                            canOpen = false,
+                            statusLine = WizardHub.NO_SPIRIT,
+                            onOpen = {},
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                    wizard == null -> {
+                        LaunchedEffect(Unit) { wizardAtRoot = true }
+                        UnavailablePage(
+                            "巫师暂不可用",
+                            "巫师服务尚未接入。",
+                            Modifier.fillMaxSize(),
+                            "返回房间" to { navigation = navigation.select(RoomTab.ROOM) },
+                        )
+                    }
+                    roomState !is RoomHostUiState.Ready -> {
+                        LaunchedEffect(Unit) { wizardAtRoot = true }
+                        UnavailablePage(
+                            "巫师暂不可用",
+                            "重新连接后可继续。",
+                            Modifier.fillMaxSize(),
+                            "重新连接" to onRetry,
+                        )
+                    }
+                    roomState.isRefreshing -> {
+                        LaunchedEffect(Unit) { wizardAtRoot = true }
+                        RoomHostScreen(RoomHostUiState.Loading, modifier = Modifier.fillMaxSize())
+                    }
                     else -> WizardHostScreen(
                         hasSpirit = hasSpirit,
                         service = wizard,
                         onSpiritMissing = onRetry,
                         modifier = Modifier.fillMaxSize(),
                         journal = wizardJournal,
+                        onRootChanged = { wizardAtRoot = it },
                     )
                 }
             }
@@ -528,26 +570,30 @@ private fun TabWithBottomDock(
     primaryAction: RoomDockAction,
     onPrimarySlotClick: () -> Unit,
     onSelectTab: (RoomTab) -> Unit,
+    showDock: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             content()
         }
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(KelinColor.backgroundBase)
-                .padding(horizontal = KelinSpacing.pageHorizontal)
-                .padding(top = KelinSpacing.small, bottom = KelinSpacing.standard),
-        ) {
-            RoomDockView(
-                selectedTab = selectedTab,
-                primaryAction = primaryAction,
-                chrome = RoomDockChrome.TAB_BAR,
-                onPrimarySlotClick = onPrimarySlotClick,
-                onSelectTab = onSelectTab,
-            )
+        // Match iOS: RoomDockView only on tab roots; secondary NavigationStack pages hide it.
+        if (showDock) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(KelinColor.backgroundBase)
+                    .padding(horizontal = KelinSpacing.pageHorizontal)
+                    .padding(bottom = KelinSpacing.standard),
+            ) {
+                RoomDockView(
+                    selectedTab = selectedTab,
+                    primaryAction = primaryAction,
+                    chrome = RoomDockChrome.TAB_BAR,
+                    onPrimarySlotClick = onPrimarySlotClick,
+                    onSelectTab = onSelectTab,
+                )
+            }
         }
     }
 }

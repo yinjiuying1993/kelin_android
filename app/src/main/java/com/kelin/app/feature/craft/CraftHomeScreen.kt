@@ -1,5 +1,6 @@
 package com.kelin.app.feature.craft
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -32,8 +33,10 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -213,11 +216,12 @@ internal fun CraftHomeScreen(
             }
 
             if (listed) {
+                // iOS CraftView.bottomBar: top 8 + VStack spacing 10 before RoomDockView.
                 CraftTeachPrimaryButton(
                     onClick = onTeach,
                     modifier = Modifier
                         .padding(horizontal = KelinSpacing.pageHorizontal)
-                        .padding(top = 8.dp, bottom = KelinSpacing.standard),
+                        .padding(top = 8.dp, bottom = 10.dp),
                     testTag = "craft_home_teach",
                 )
             }
@@ -274,11 +278,24 @@ private fun TreasuryCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .background(KelinColor.accent, CircleShape),
-                    )
+                    // iOS uses SF Symbol leaf.fill @ 17pt semibold accent.
+                    Canvas(modifier = Modifier.size(17.dp)) {
+                        val w = size.width
+                        val h = size.height
+                        val leaf = Path().apply {
+                            moveTo(w * 0.52f, h * 0.08f)
+                            cubicTo(w * 0.95f, h * 0.28f, w * 0.92f, h * 0.72f, w * 0.52f, h * 0.96f)
+                            cubicTo(w * 0.12f, h * 0.72f, w * 0.08f, h * 0.28f, w * 0.52f, h * 0.08f)
+                            close()
+                        }
+                        drawPath(leaf, color = KelinColor.accent)
+                        drawLine(
+                            color = KelinColor.accent.copy(alpha = 0.55f),
+                            start = Offset(w * 0.52f, h * 0.22f),
+                            end = Offset(w * 0.52f, h * 0.88f),
+                            strokeWidth = 1.2f,
+                        )
+                    }
                     Text(
                         text = CraftHomePresentation.TREASURY_TITLE,
                         color = KelinColor.textSecondary,

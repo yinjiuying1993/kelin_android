@@ -77,6 +77,21 @@ class RoomNavigationTest {
     }
 
     @Test
+    fun secondaryRoutesAreTreatedAsNonRootForTabBarVisibility() {
+        val root = RoomNavigation(first)
+        assertNull(root.currentFor(RoomTab.ROOM))
+        assertNull(root.currentFor(RoomTab.CRAFT))
+
+        val roomNested = root.open(roomPath)
+        assertEquals(roomPath, roomNested.currentFor(RoomTab.ROOM))
+        assertNull(roomNested.back().currentFor(RoomTab.ROOM))
+
+        val askNested = root.select(RoomTab.ASK).open(askPath)
+        assertEquals(askPath, askNested.currentFor(RoomTab.ASK))
+        assertNull(askNested.back().currentFor(RoomTab.ASK))
+    }
+
+    @Test
     fun roomStackPopsBackToRootInReverseOrder() {
         val second = RoomRoute.Dock(RoomDockAction.HISTORY)
         val stack = RoomNavigation(first).open(roomPath).open(second)

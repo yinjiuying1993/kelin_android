@@ -29,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
@@ -194,9 +195,10 @@ private fun RoomSpiritLayer(
 
     var renderMode by remember(initialRenderMode) { mutableStateOf(initialRenderMode) }
     val is3DReady = renderMode is RoomSpiritRenderMode.Model3D && (renderMode as RoomSpiritRenderMode.Model3D).isReady
+    val using2DFallback = renderMode is RoomSpiritRenderMode.Fallback2D
 
-    // 2D breathing float animation (disabled while 3D is active)
-    val floatProgress = if (!is3DReady && !isInspectionMode) {
+    // 2D breathing float only while the 2D fallback is actually shown (never during 3D load).
+    val floatProgress = if (using2DFallback && !isInspectionMode) {
         val transition = rememberInfiniteTransition(label = "spirit_float")
         transition.animateFloat(
             initialValue = 0f,
@@ -242,20 +244,15 @@ private fun RoomSpiritLayer(
 
         when (val mode = renderMode) {
             is RoomSpiritRenderMode.Model3D -> {
-                if (!mode.isReady) {
-                    RoomSpirit2DFallback(
-                        title = title,
-                        stageImageName = stageImageName,
-                        floatProgress = floatProgress,
-                        modifier = Modifier.size(fallbackImageSize),
-                    )
-                }
+                // Match iOS: load Filament/GLB directly. Stay blank (or show only the 3D surface)
+                // while the model is loading — never flash the stage 2D image first.
                 RoomSpirit3DModelView(
                     assetPath = mode.assetPath,
                     onModelReady = { renderMode = renderMode.onModelReady() },
                     onRenderFailed = { reason -> renderMode = renderMode.onRenderFailed(reason) },
                     modifier = Modifier
                         .fillMaxSize()
+                        .alpha(if (mode.isReady) 1f else 0f)
                         .testTag(RoomCanvasTags.SPIRIT_3D),
                 )
             }

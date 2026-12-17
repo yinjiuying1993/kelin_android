@@ -93,6 +93,7 @@ class RoomSpirit3DTest {
             supportsOpenGlEs3 = true,
             assetPath = "models/spirit.glb",
         )
+        // isReady=false must stay Model3D (blank/loading) — UI must not flash Fallback2D stage art.
         assertEquals(RoomSpiritRenderMode.Model3D("models/spirit.glb", isReady = false), initial3D)
 
         val ready3D = initial3D.onModelReady()

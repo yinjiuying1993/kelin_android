@@ -30,8 +30,10 @@ internal fun CraftHostScreen(
     bundle: CraftBundle,
     roomState: RoomHostUiState,
     modifier: Modifier = Modifier,
+    onRootChanged: (Boolean) -> Unit = {},
 ) {
     if (!bundle.hasSpirit()) {
+        LaunchedEffect(Unit) { onRootChanged(true) }
         CraftSpiritRequiredScreen(modifier = modifier)
         return
     }
@@ -42,6 +44,9 @@ internal fun CraftHostScreen(
     val offline = roomState !is RoomHostUiState.Ready || roomState.isRefreshing
     val spiritName = bundle.spiritName()
     val spiritStage = bundle.spiritStage()
+    val atRoot = place is CraftPlace.Home
+
+    LaunchedEffect(atRoot) { onRootChanged(atRoot) }
 
     LaunchedEffect(bundle, offline) {
         bundle.feature.isOffline = offline
